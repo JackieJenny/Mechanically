@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -9,6 +10,7 @@ import {
 import { router } from "expo-router";
 import { useAuth } from "@/hooks/useAuth";
 import DashboardHeader from "../components/DashboardHeader";
+import EditCardModal from "../components/EditCardModal";
 import EmptyCard from "../components/EmptyCard";
 import FilterTabs from "../components/FilterTabs";
 import FloatingActionButton from "../components/FloatingActionButton";
@@ -45,6 +47,30 @@ const initialItems: DashboardItem[] = [
     date: "Updated 1d ago",
   },
   {
+    type: "vehicle",
+    id: "vehicle-3",
+    title: "Civic Sprint",
+    subtitle: "Honda • Civic • 2008",
+    status: "Ready",
+    date: "Added just now",
+  },
+  {
+    type: "vehicle",
+    id: "vehicle-4",
+    title: "Civic Sprint",
+    subtitle: "Honda • Civic • 2008",
+    status: "Ready",
+    date: "Added just now",
+  },
+  {
+    type: "vehicle",
+    id: "vehicle-5",
+    title: "Civic Sprint",
+    subtitle: "Honda • Civic • 2008",
+    status: "Ready",
+    date: "Added just now",
+  },
+  {
     type: "processing",
     id: "processing-1",
     title: "Video processing",
@@ -57,7 +83,8 @@ const tabOptions = ["All", "Ready", "Pending"];
 export default function DashboardScreen() {
   const { user, initializing, isLoggedIn } = useAuth();
   const [activeTab, setActiveTab] = useState("All");
-  const [items] = useState<DashboardItem[]>(initialItems);
+  const [items, setItems] = useState<DashboardItem[]>(initialItems);
+  const [editingItem, setEditingItem] = useState<DashboardItem | null>(null);
 
   useEffect(() => {
     if (!initializing && !isLoggedIn) {
@@ -81,6 +108,24 @@ export default function DashboardScreen() {
     );
   }, [activeTab, items]);
 
+  const handleDelete = (id: string) => {
+    Alert.alert("Delete vehicle?", "This can't be undone.", [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete",
+        style: "destructive",
+        onPress: () => {
+          setItems((prev) => prev.filter((item) => item.id !== id));
+        },
+      },
+    ]);
+  };
+
+  const handleLogout = () => {
+    // TODO: clear stored auth/session state here (for example via AsyncStorage or your auth service)
+    router.replace("/signup");
+  };
+
   if (initializing) {
     return (
       <View style={styles.center}>
@@ -98,6 +143,7 @@ export default function DashboardScreen() {
       <View style={styles.content}>
         <DashboardHeader
           userName={user?.displayName || user?.email?.split("@")[0] || "there"}
+          onLogout={handleLogout}
         />
         <FilterTabs
           options={tabOptions}
@@ -123,6 +169,8 @@ export default function DashboardScreen() {
                   date={item.date}
                   onPressMore={() => router.push("/diagnosis-result")}
                   onPressMenu={() => undefined}
+                  onEdit={() => setEditingItem(item)}
+                  onDelete={() => handleDelete(item.id)}
                 />
               );
             }
@@ -142,6 +190,40 @@ export default function DashboardScreen() {
       </View>
 
       <FloatingActionButton onPress={() => router.push("/file-upload")} />
+
+      <EditCardModal
+        visible={editingItem !== null}
+        initialValues={{
+          title:
+            editingItem && editingItem.type === "vehicle"
+              ? editingItem.title
+              : "",
+          subtitle:
+            editingItem && editingItem.type === "vehicle"
+              ? editingItem.subtitle
+              : "",
+          status:
+            editingItem && editingItem.type === "vehicle"
+              ? editingItem.status
+              : undefined,
+        }}
+        onClose={() => setEditingItem(null)}
+        onSave={(updated) => {
+          setItems((prev) =>
+            prev.map((item) =>
+              item.id === editingItem?.id && item.type === "vehicle"
+                ? {
+                    ...item,
+                    ...updated,
+                    status: updated.status,
+                    date: item.date,
+                  }
+                : item,
+            ),
+          );
+          setEditingItem(null);
+        }}
+      />
     </View>
   );
 }
