@@ -4,8 +4,8 @@
 // plate page, used at invoice time). Survives navigation between pages.
 import React, { createContext, useContext, useRef, useState, ReactNode } from "react";
 
-const HOST = "172.20.10.4";                 // <-- your laptop Wi-Fi IP
-const BACKEND = `http://${HOST}:8000`;
+import { BACKEND } from "@/config/api";
+
 const SLUG = "hyundai-iload-ezu765";        // single-car hard focus
 
 type Contract = any;  // your full contract shape
