@@ -21,7 +21,8 @@
 // can't resolve those. Must be reachable from the phone's network (same
 // hotspot/Wi-Fi as the laptop running the backend).
 
-export const HOST = "172.20.10.7"; // <-- change this before demoing on a different machine/network
+
+export const HOST = "192.168.1.179"; // <-- change this before demoing on a different machine/network
 
 export const BACKEND = `http://${HOST}:8000`;
 export const DATASET_API = `http://${HOST}:8420`; // if any screen needs the dataset API directly
