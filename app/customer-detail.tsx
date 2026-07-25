@@ -12,10 +12,7 @@ import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { useAuth } from "@/hooks/useAuth";
 import { useJob } from "@/context/JobContext";
-import * as ImageManipulator from "expo-image-manipulator";   // <-- add this line
-
-const HOST = "172.20.10.4";              // <-- your laptop Wi-Fi IP
-const BACKEND = `http://${HOST}:8000`;
+import { BACKEND } from "@/config/api";  // shared HOST/IP — edit src/config/api.ts, not here
 
 export default function CustomerDetailScreen() {
   const { initializing, isLoggedIn } = useAuth();
@@ -27,17 +24,12 @@ export default function CustomerDetailScreen() {
     if (!initializing && !isLoggedIn) router.replace("/login");
   }, [initializing, isLoggedIn]);
 
+  // send an image to /read-plate, drop the result into the editable field
   async function runOcr(uri: string) {
     setScanning(true); setOcrNote("");
     try {
-      const manipulated = await ImageManipulator.manipulateAsync(
-        uri,
-        [{ resize: { width: 1000 } }],
-        { compress: 0.7, format: ImageManipulator.SaveFormat.JPEG }
-      );
-
       const form = new FormData();
-      form.append("image", { uri: manipulated.uri, name: "plate.jpg", type: "image/jpeg" } as any);
+      form.append("image", { uri, name: "plate.jpg", type: "image/jpeg" } as any);
       const res = await fetch(`${BACKEND}/read-plate`, { method: "POST", body: form });
       const json = await res.json();
       if (json.plate) {
