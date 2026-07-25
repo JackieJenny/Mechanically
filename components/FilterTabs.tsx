@@ -44,7 +44,8 @@ const FilterTabs: FC<FilterTabsProps> = ({ options, selected, onSelect }) => {
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    gap: 10,
+    gap: 20,
+    minHeight: 80,
     marginBottom: 10,
   },
   tab: {

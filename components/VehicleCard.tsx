@@ -1,6 +1,7 @@
-import { type FC } from "react";
+import { type FC, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import CardMenu from "./CardMenu";
 import StatusBadge from "./StatusBadge";
 
 export interface VehicleCardProps {
@@ -10,7 +11,9 @@ export interface VehicleCardProps {
   statusVariant?: "success" | "pending";
   date: string;
   onPressMore: () => void;
-  onPressMenu: () => void;
+  onPressMenu?: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
 }
 
 const VehicleCard: FC<VehicleCardProps> = ({
@@ -21,7 +24,33 @@ const VehicleCard: FC<VehicleCardProps> = ({
   date,
   onPressMore,
   onPressMenu,
+  onEdit,
+  onDelete,
 }) => {
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<
+    { top: number; right: number } | undefined
+  >();
+  const menuButtonRef = useRef<View>(null);
+
+  const openMenu = () => {
+    if (menuButtonRef.current) {
+      menuButtonRef.current.measureInWindow((x, y, width) => {
+        setMenuAnchor({
+          top: y + 28,
+          right: 20,
+        });
+        setMenuVisible(true);
+      });
+    } else {
+      setMenuVisible(true);
+    }
+
+    if (onPressMenu) {
+      onPressMenu();
+    }
+  };
+
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
@@ -29,9 +58,11 @@ const VehicleCard: FC<VehicleCardProps> = ({
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.subtitle}>{subtitle}</Text>
         </View>
-        <Pressable onPress={onPressMenu} style={styles.menuButton}>
-          <Text style={styles.menuIcon}>⋯</Text>
-        </Pressable>
+        <View ref={menuButtonRef} collapsable={false}>
+          <Pressable onPress={openMenu} style={styles.menuButton}>
+            <Text style={styles.menuIcon}>⋯</Text>
+          </Pressable>
+        </View>
       </View>
 
       {status ? <StatusBadge label={status} variant={statusVariant} /> : null}
@@ -43,6 +74,14 @@ const VehicleCard: FC<VehicleCardProps> = ({
           <Ionicons name="chevron-forward" size={16} color="#5B4FE5" />
         </Pressable>
       </View>
+
+      <CardMenu
+        visible={menuVisible}
+        onClose={() => setMenuVisible(false)}
+        onEdit={() => onEdit?.()}
+        onDelete={() => onDelete?.()}
+        anchorPosition={menuAnchor}
+      />
     </View>
   );
 };
