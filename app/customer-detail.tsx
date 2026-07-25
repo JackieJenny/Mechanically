@@ -2,12 +2,10 @@
 // Three ways to get the plate: take a photo, pick from camera roll, or type it.
 // Photo/upload runs the OCR pipeline (/read-plate) and drops the result into an
 // editable textbox — like a credit-card scanner: scan fills it, user corrects.
-//
-// On "Add to dashboard": create the car as PENDING and go back to the dashboard.
-// The card shows "processing" (the real analysis can take minutes), then flips
-// to READY after a few seconds so the mechanic can open its diagnosis. This is
-// the "process in the background while you move on" story — so we DON'T make the
-// user wait on this screen for analysis to finish.
+// The video analysis kicked off on the previous page is still running in the
+// background; we show its status and only let the user continue once it's done.
+// Once analysis is ready, "Save" writes a Car record to Firestore and returns
+// to the dashboard, tagging the new car so it animates in.
 import { useEffect, useState } from "react";
 import {
   View, Text, StyleSheet, Pressable, ActivityIndicator, TextInput,
@@ -17,15 +15,15 @@ import * as ImagePicker from "expo-image-picker";
 import { useAuth } from "@/hooks/useAuth";
 import { useJob } from "@/context/JobContext";
 import { BACKEND } from "@/config/api";  // shared HOST/IP — edit src/config/api.ts, not here
-import { addCar, updateCar } from "@/services/firestore.service";
-import { auth } from "@/config/firebase";
+import { createCarFromJob } from "@/services/firestore.service";
 
 export default function CustomerDetailScreen() {
-  const { initializing, isLoggedIn } = useAuth();
-  const { plate, setPlate } = useJob();
+  const { initializing, isLoggedIn, user } = useAuth();
+  const { plate, setPlate, analyzing, contract, analyzeError, reset } = useJob();
   const [scanning, setScanning] = useState(false);
   const [ocrNote, setOcrNote] = useState("");
-  const [adding, setAdding] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
   useEffect(() => {
     if (!initializing && !isLoggedIn) router.replace("/login");
@@ -57,7 +55,10 @@ export default function CustomerDetailScreen() {
     if (!perm.granted) return;
     const res = await ImagePicker.launchCameraAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      // 0.5 keeps plates legible for OCR while cutting upload size/time.
+      // 1 = max quality = a modern phone photo can be 5-12MB, which is slow
+      // to upload over a hotspot and was compounding with the server-side
+      // event-loop blocking issue. 0.5 keeps plates plenty legible for OCR
+      // while cutting upload size (and time) substantially.
       quality: 0.5,
     });
     if (!res.canceled) runOcr(res.assets[0].uri);
@@ -73,39 +74,31 @@ export default function CustomerDetailScreen() {
     if (!res.canceled) runOcr(res.assets[0].uri);
   }
 
-  // Create the vehicle as PENDING, schedule the flip to READY, go to dashboard.
-  async function addToDashboard() {
-    setAdding(true);
+  async function handleSave() {
+    if (!ready || !user) return;
+    setSaving(true);
+    setSaveError("");
     try {
-      const uid = auth.currentUser?.uid;
-      const carId = await addCar({
-        createdBy: uid,
-        plateNumber: (plate || "EZU765").toUpperCase(),
-        make: "Hyundai",
-        model: "iLoad",
-        year: 2009,
-        status: "pending",
-      } as any);
-
-      // fake the "processing in the background" beat, then mark ready
-      setTimeout(() => { updateCar(carId, { status: "ready" }).catch(() => {}); }, 5000);
-
-      router.replace("/");   // back to the dashboard (card shows pending → ready)
+      const newCarId = await createCarFromJob({ plate, contract, createdBy: user.uid });
+      reset();
+      router.replace({ pathname: "/", params: { newCarId } });
     } catch (e: any) {
-      setOcrNote("couldn't add vehicle — try again");
-      setAdding(false);
+      setSaveError("Couldn't save — try again");
+    } finally {
+      setSaving(false);
     }
   }
 
   if (initializing) return <View style={styles.center}><ActivityIndicator /></View>;
   if (!isLoggedIn) return null;
 
+  const ready = !analyzing && !!contract;
+
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Vehicle registration</Text>
       <Text style={styles.subtitle}>
-        Scan the number plate or type it in. We'll keep processing the damage
-        footage in the background while you carry on.
+        Scan the number plate or type it in while we process the damage footage.
       </Text>
 
       <View style={styles.row}>
@@ -130,17 +123,23 @@ export default function CustomerDetailScreen() {
       />
       {ocrNote ? <Text style={styles.note}>{ocrNote}</Text> : null}
 
+      {/* background analysis status */}
+      <View style={styles.statusBox}>
+        {analyzing && <View style={styles.scanRow}><ActivityIndicator /><Text style={styles.note}>Analysing damage footage…</Text></View>}
+        {ready && <Text style={styles.ready}>✓ Analysis complete</Text>}
+        {analyzeError && <Text style={styles.err}>Analysis failed: {analyzeError}</Text>}
+      </View>
+
       <Pressable
-        style={[styles.continue, adding && styles.continueDisabled]}
-        onPress={addToDashboard}
-        disabled={adding}
+        style={[styles.continue, (!ready || saving) && styles.continueDisabled]}
+        onPress={handleSave}
+        disabled={!ready || saving}
       >
-        {adding ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <Text style={styles.continueText}>Add to dashboard</Text>
-        )}
+        <Text style={styles.continueText}>
+          {saving ? "Saving…" : ready ? "Save" : "Waiting for analysis…"}
+        </Text>
       </Pressable>
+      {saveError ? <Text style={styles.err}>{saveError}</Text> : null}
     </View>
   );
 }
@@ -162,7 +161,10 @@ const styles = StyleSheet.create({
     fontSize: 20, letterSpacing: 2, fontWeight: "600",
   },
   note: { fontSize: 13, color: "#777" },
-  continue: { backgroundColor: "#111", borderRadius: 8, padding: 15, alignItems: "center", marginTop: 20 },
+  statusBox: { marginTop: 12, minHeight: 24 },
+  ready: { color: "#2a7", fontWeight: "600" },
+  err: { color: "#c0392b", fontSize: 13 },
+  continue: { backgroundColor: "#111", borderRadius: 8, padding: 15, alignItems: "center", marginTop: 12 },
   continueDisabled: { backgroundColor: "#999" },
   continueText: { color: "#fff", fontWeight: "600", fontSize: 16 },
 });
