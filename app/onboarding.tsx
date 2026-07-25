@@ -128,7 +128,7 @@ const styles = StyleSheet.create({
   },
   multilineInput: { height: 80, textAlignVertical: "top" },
   button: {
-    backgroundColor: "#111",
+    backgroundColor: "#5B4FE5",
     borderRadius: 8,
     padding: 14,
     alignItems: "center",

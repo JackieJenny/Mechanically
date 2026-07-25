@@ -25,7 +25,8 @@ export default function SignupScreen() {
 
   function validate(): string | null {
     if (!name.trim()) return "Enter your name.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Enter a valid email.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      return "Enter a valid email.";
     if (password.length < 6) return "Password must be at least 6 characters.";
     if (password !== confirmPassword) return "Passwords don't match.";
     return null;
@@ -104,13 +105,23 @@ export default function SignupScreen() {
             editable={!loading}
           />
 
-          <Pressable style={styles.button} onPress={handleSignUp} disabled={loading}>
-            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Sign Up</Text>}
+          <Pressable
+            style={styles.button}
+            onPress={handleSignUp}
+            disabled={loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Sign Up</Text>
+            )}
           </Pressable>
 
           <Link href="/login" asChild>
             <Pressable style={styles.secondaryButton} disabled={loading}>
-              <Text style={styles.secondaryButtonText}>Already have an account? Log in</Text>
+              <Text style={styles.secondaryButtonText}>
+                Already have an account? Log in
+              </Text>
             </Pressable>
           </Link>
         </ScrollView>
@@ -121,7 +132,12 @@ export default function SignupScreen() {
 
 const styles = StyleSheet.create({
   container: { flexGrow: 1, justifyContent: "center", padding: 24, gap: 12 },
-  title: { fontSize: 24, fontWeight: "600", marginBottom: 16, textAlign: "center" },
+  title: {
+    fontSize: 24,
+    fontWeight: "600",
+    marginBottom: 16,
+    textAlign: "center",
+  },
   errorBanner: {
     backgroundColor: "#fdecea",
     borderRadius: 8,
@@ -138,7 +154,7 @@ const styles = StyleSheet.create({
     color: "#000",
   },
   button: {
-    backgroundColor: "#111",
+    backgroundColor: "#5B4FE5",
     borderRadius: 8,
     padding: 14,
     alignItems: "center",

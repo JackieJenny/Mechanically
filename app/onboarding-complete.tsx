@@ -5,14 +5,9 @@ export default function OnboardingCompleteScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>You're all set</Text>
-      <Text style={styles.subtitle}>
-        Wire up the dashboard redirect here.
-      </Text>
+      <Text style={styles.subtitle}>Wire up the dashboard redirect here.</Text>
 
-      <Pressable
-        style={styles.button}
-        onPress={() => router.replace("/")}
-      >
+      <Pressable style={styles.button} onPress={() => router.replace("/")}>
         <Text style={styles.buttonText}>Go to Dashboard</Text>
       </Pressable>
     </View>
@@ -37,7 +32,7 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 24,
-    backgroundColor: "#007AFF",
+    backgroundColor: "#5B4FE5",
     paddingVertical: 12,
     paddingHorizontal: 24,
     borderRadius: 8,
