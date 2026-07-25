@@ -90,7 +90,7 @@ export default function FileUploadScreen() {
             onPress={pickFromRoll}
             disabled={busy}
           >
-            <Text style={styles.buttonAltText}>Upload from camera roll</Text>
+            <Text style={styles.buttonAltText}>Upload Photo</Text>
           </Pressable>
         </View>
 
@@ -175,6 +175,7 @@ const styles = StyleSheet.create({
     color: "#17141F",
     fontWeight: "700",
     fontSize: 30,
+    textAlign: "center",
   },
   spinner: {
     marginTop: 12,
