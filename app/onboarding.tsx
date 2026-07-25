@@ -1,6 +1,21 @@
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet } from "react-native";
+import {
+  View,
+  Text,
+  TextInput,
+  Pressable,
+  StyleSheet,
+  KeyboardAvoidingView,
+  ScrollView,
+  TouchableWithoutFeedback,
+  Keyboard,
+  Platform,
+  ActivityIndicator,
+} from "react-native";
 import { router } from "expo-router";
+import { saveWorkshopProfile } from "@/services/workshop.service";
+import { seedDemoCar } from "@/services/firestore.service";
+import { auth } from "@/config/firebase";
 
 export default function OnboardingScreen() {
   const [businessName, setBusinessName] = useState("");
@@ -8,6 +23,7 @@ export default function OnboardingScreen() {
   const [phoneNumber, setPhoneNumber] = useState("");
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   function validate(): string | null {
     if (!businessName.trim()) return "Enter your business name.";
@@ -17,67 +33,108 @@ export default function OnboardingScreen() {
     return null;
   }
 
-  function handleContinue() {
+async function handleContinue() {
     setError(null);
     const validationError = validate();
     if (validationError) {
       setError(validationError);
       return;
     }
-    router.replace("/onboarding-complete");
+    setSaving(true);
+    try {
+      await saveWorkshopProfile({
+        businessName: businessName.trim(),
+        gstNumber: gstNumber.trim(),
+        phoneNumber: phoneNumber.trim(),
+        address: address.trim(),
+      });
+
+      // seed the demo "evidence" car so the new account's dashboard isn't empty
+      const uid = auth.currentUser?.uid;
+      if (uid) await seedDemoCar(uid).catch(() => {});
+
+      router.replace("/onboarding-complete");
+    } catch (err: any) {
+      setError(err?.message ?? "Couldn't save your details. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Set up your workshop</Text>
-      <Text style={styles.subtitle}>
-        Tell us about your business. You can update these details later.
-      </Text>
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <ScrollView
+          contentContainerStyle={styles.container}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Text style={styles.title}>Set up your workshop</Text>
+          <Text style={styles.subtitle}>
+            Tell us about your business. These details appear on your parts
+            invoices. You can update them later.
+          </Text>
 
-      {error && (
-        <View style={styles.errorBanner}>
-          <Text style={styles.errorText}>{error}</Text>
-        </View>
-      )}
+          {error && (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          )}
 
-      <TextInput
-        style={styles.input}
-        placeholder="Business name"
-        value={businessName}
-        onChangeText={setBusinessName}
-      />
-      <TextInput
-        style={styles.input}
-        placeholder="GST number"
-        autoCapitalize="characters"
-        value={gstNumber}
-        onChangeText={setGstNumber}
-      />
-      <TextInput
-        style={styles.input}
-        placeholder="Phone number"
-        keyboardType="phone-pad"
-        value={phoneNumber}
-        onChangeText={setPhoneNumber}
-      />
-      <TextInput
-        style={[styles.input, styles.multilineInput]}
-        placeholder="Business address"
-        multiline
-        numberOfLines={3}
-        value={address}
-        onChangeText={setAddress}
-      />
+          <TextInput
+            style={styles.input}
+            placeholder="Business name"
+            placeholderTextColor="#999"
+            value={businessName}
+            onChangeText={setBusinessName}
+            editable={!saving}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="GST number"
+            placeholderTextColor="#999"
+            autoCapitalize="characters"
+            value={gstNumber}
+            onChangeText={setGstNumber}
+            editable={!saving}
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Phone number"
+            placeholderTextColor="#999"
+            keyboardType="phone-pad"
+            value={phoneNumber}
+            onChangeText={setPhoneNumber}
+            editable={!saving}
+          />
+          <TextInput
+            style={[styles.input, styles.multilineInput]}
+            placeholder="Business address"
+            placeholderTextColor="#999"
+            multiline
+            numberOfLines={3}
+            value={address}
+            onChangeText={setAddress}
+            editable={!saving}
+          />
 
-      <Pressable style={styles.button} onPress={handleContinue}>
-        <Text style={styles.buttonText}>Continue</Text>
-      </Pressable>
-    </View>
+          <Pressable style={styles.button} onPress={handleContinue} disabled={saving}>
+            {saving ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Continue</Text>
+            )}
+          </Pressable>
+        </ScrollView>
+      </TouchableWithoutFeedback>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, justifyContent: "center", padding: 24, gap: 12 },
+  container: { flexGrow: 1, justifyContent: "center", padding: 24, gap: 12 },
   title: { fontSize: 24, fontWeight: "600", textAlign: "center" },
   subtitle: {
     fontSize: 15,
@@ -99,10 +156,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     padding: 12,
     fontSize: 16,
+    color: "#000",
   },
   multilineInput: { height: 80, textAlignVertical: "top" },
   button: {
-    backgroundColor: "#111",
+    backgroundColor: "#5B4FE5",
     borderRadius: 8,
     padding: 14,
     alignItems: "center",

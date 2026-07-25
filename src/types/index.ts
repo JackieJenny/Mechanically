@@ -11,8 +11,13 @@ export interface Car {
   make: string;
   model: string;
   year: number;
-  ownerId?: string; // Customer id, if linked
+  plateNumber?: string;
+  status: "pending" | "ready" | "ordered"; // "pending" = low-confidence scan, needs review
+  order?: any;
+  ownerId?: string;   // Customer id, if linked
+  createdBy: string;  // Firebase Auth uid of the app user who added it
   createdAt: number;
+  updatedAt?: number;
 }
 
 export interface Part {
@@ -26,7 +31,7 @@ export interface Part {
 
 // A "blueprint" is a stored design/spec file (image, PDF, CAD export, etc.)
 // for a car or a part. The file itself lives in Storage; this is the
-// Firestore metadata record that points to it.
+// Firestore metadata record that points to it. 
 export interface Blueprint {
   id: string;
   title: string;
