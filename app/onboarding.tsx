@@ -10,8 +10,10 @@ import {
   TouchableWithoutFeedback,
   Keyboard,
   Platform,
+  ActivityIndicator,
 } from "react-native";
 import { router } from "expo-router";
+import { saveWorkshopProfile } from "@/services/workshop.service";
 
 export default function OnboardingScreen() {
   const [businessName, setBusinessName] = useState("");
@@ -19,6 +21,7 @@ export default function OnboardingScreen() {
   const [phoneNumber, setPhoneNumber] = useState("");
   const [address, setAddress] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   function validate(): string | null {
     if (!businessName.trim()) return "Enter your business name.";
@@ -28,14 +31,27 @@ export default function OnboardingScreen() {
     return null;
   }
 
-  function handleContinue() {
+  async function handleContinue() {
     setError(null);
     const validationError = validate();
     if (validationError) {
       setError(validationError);
       return;
     }
-    router.replace("/onboarding-complete");
+    setSaving(true);
+    try {
+      await saveWorkshopProfile({
+        businessName: businessName.trim(),
+        gstNumber: gstNumber.trim(),
+        phoneNumber: phoneNumber.trim(),
+        address: address.trim(),
+      });
+      router.replace("/onboarding-complete");
+    } catch (err: any) {
+      setError(err?.message ?? "Couldn't save your details. Please try again.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -50,7 +66,8 @@ export default function OnboardingScreen() {
         >
           <Text style={styles.title}>Set up your workshop</Text>
           <Text style={styles.subtitle}>
-            Tell us about your business. You can update these details later.
+            Tell us about your business. These details appear on your parts
+            invoices. You can update them later.
           </Text>
 
           {error && (
@@ -65,6 +82,7 @@ export default function OnboardingScreen() {
             placeholderTextColor="#999"
             value={businessName}
             onChangeText={setBusinessName}
+            editable={!saving}
           />
           <TextInput
             style={styles.input}
@@ -73,6 +91,7 @@ export default function OnboardingScreen() {
             autoCapitalize="characters"
             value={gstNumber}
             onChangeText={setGstNumber}
+            editable={!saving}
           />
           <TextInput
             style={styles.input}
@@ -81,6 +100,7 @@ export default function OnboardingScreen() {
             keyboardType="phone-pad"
             value={phoneNumber}
             onChangeText={setPhoneNumber}
+            editable={!saving}
           />
           <TextInput
             style={[styles.input, styles.multilineInput]}
@@ -90,10 +110,15 @@ export default function OnboardingScreen() {
             numberOfLines={3}
             value={address}
             onChangeText={setAddress}
+            editable={!saving}
           />
 
-          <Pressable style={styles.button} onPress={handleContinue}>
-            <Text style={styles.buttonText}>Continue</Text>
+          <Pressable style={styles.button} onPress={handleContinue} disabled={saving}>
+            {saving ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Continue</Text>
+            )}
           </Pressable>
         </ScrollView>
       </TouchableWithoutFeedback>
