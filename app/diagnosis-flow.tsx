@@ -17,6 +17,10 @@ import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator } from
 import { router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "@/hooks/useAuth";
 import { BACKEND } from "@/config/api";
+import { CarModelViewer } from "@/components/CarModelViewer";
+import CarModelAsset from "@/assets/models/V2WireframedV2NEWabsoluteGIGAinsanelydecimatedhyundai.glb";
+
+
 
 type Candidate = {
   partId: string; partName?: string; displayName?: string; oemNumber?: string;
@@ -42,6 +46,9 @@ export default function DiagnosisFlowScreen() {
   const [sel, setSel] = useState<Record<string, Sel>>({});
   const [busy, setBusy] = useState(true);
   const [err, setErr] = useState("");
+
+    // NEED THIS TO STOP SCROLL FIGHTING
+  const [scrollEnabled, setScrollEnabled] = useState(true);
 
   useEffect(() => { if (!initializing && !isLoggedIn) router.replace("/login"); }, [initializing, isLoggedIn]);
   useEffect(() => { analyse(); }, [slug]);
@@ -88,13 +95,23 @@ export default function DiagnosisFlowScreen() {
   const selectedCount = Object.values(sel).filter((v) => v.include).length;
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} scrollEnabled={scrollEnabled}>
       <Text style={styles.h1}>Damage diagnosis</Text>
       {contract?.vehicle && (
         <Text style={styles.sub}>
           {contract.vehicle.make} {contract.vehicle.model} {contract.vehicle.year}{plate ? ` · ${plate}` : ""}
         </Text>
       )}
+        <View style={styles.modelWrapper}>
+          <CarModelViewer source={CarModelAsset}
+          onInteractionStart={() => setScrollEnabled(false)}
+          onInteractionEnd={() => setScrollEnabled(true)}
+          />
+          {/* Part highlight markers / tap targets will sit here as
+              absolutely-positioned views on top of the model, once the
+              model has named meshes to hit-test against. */}
+      </View>
+      <View style={styles.container}>
 
       {contract && (
         <Text style={styles.summary}>
@@ -175,6 +192,7 @@ export default function DiagnosisFlowScreen() {
       <Pressable style={styles.secondary} onPress={() => router.replace("/")}>
         <Text style={styles.secondaryText}>Back to dashboard</Text>
       </Pressable>
+    </View>
     </ScrollView>
   );
 }
@@ -183,7 +201,7 @@ const P = "#5B4FE5";
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#fff" },
   content: { padding: 20, paddingBottom: 60 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  // center: { flex: 1, alignItems: "center", justifyContent: "center" },
   h1: { fontSize: 22, fontWeight: "700" },
   sub: { fontSize: 14, color: "#666", marginTop: 2 },
   summary: { fontSize: 13, color: P, fontWeight: "600", marginTop: 10 },
@@ -222,4 +240,23 @@ const styles = StyleSheet.create({
   primaryText: { color: "#fff", fontWeight: "700", fontSize: 15 },
   secondary: { padding: 14, alignItems: "center", marginTop: 18 },
   secondaryText: { color: P, fontWeight: "600" },
+
+  container: { flex: 1, padding: 24, gap: 16 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  title: { fontSize: 22, fontWeight: "600" },
+  modelWrapper: {
+    height: 420,
+    width: "100%" + 20,
+    marginHorizontal: -20,
+    backgroundColor: "#ffffff",
+  },
+  subtitle: { fontSize: 15, color: "#555" },
+  button: {
+    backgroundColor: "#111",
+    borderRadius: 8,
+    padding: 14,
+    alignItems: "center",
+    marginTop: 8,
+  },
+  buttonText: { color: "#fff", fontWeight: "600", fontSize: 16 },
 });

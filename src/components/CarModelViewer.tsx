@@ -36,6 +36,8 @@ type CarModelViewerProps = {
   source: number;
   style?: ViewStyle;
   wireframe?: boolean;
+  onInteractionStart?: () => void;
+  onInteractionEnd?: () => void;
 };
 
 function NumberBadgeTexture({ uri }: { uri: string }) {
@@ -190,7 +192,13 @@ const MIN_POLAR = 0.1; // prevents flipping over the top
 const MAX_POLAR = Math.PI - 0.1; // prevents flipping under the bottom
 const DRAG_SENSITIVITY = 0.005;
 
-export function CarModelViewer({ source, style, wireframe }: CarModelViewerProps) {
+export function CarModelViewer({ 
+  source,
+  style,
+  wireframe,
+  onInteractionStart,
+  onInteractionEnd
+}: CarModelViewerProps) {
   const [uri, setUri] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
@@ -204,12 +212,24 @@ export function CarModelViewer({ source, style, wireframe }: CarModelViewerProps
       onMoveShouldSetPanResponder: (_, gesture) =>
         Math.abs(gesture.dx) > 2 || Math.abs(gesture.dy) > 2,
       onPanResponderGrant: () => {
-        dragStart.current = { azimuth: azimuth.current, polar: polar.current };
+        onInteractionStart?.();
+
+        dragStart.current = {
+          azimuth: azimuth.current,
+          polar: polar.current,
+        };
       },
       onPanResponderMove: (_, gesture) => {
         azimuth.current = dragStart.current.azimuth + gesture.dx * DRAG_SENSITIVITY;
         const newPolar = dragStart.current.polar + gesture.dy * DRAG_SENSITIVITY;
         polar.current = Math.min(MAX_POLAR, Math.max(MIN_POLAR, newPolar));
+      },
+      onPanResponderRelease: () => {
+        onInteractionEnd?.();
+      },
+
+      onPanResponderTerminate: () => {
+        onInteractionEnd?.();
       },
     })
   ).current;
