@@ -32,7 +32,7 @@ const styles = StyleSheet.create({
   },
   button: {
     marginTop: 24,
-    backgroundColor: "#007AFF",
+    backgroundColor: "#5B4FE5",
     paddingVertical: 12,
     paddingHorizontal: 24,
     borderRadius: 8,
