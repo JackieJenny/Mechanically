@@ -16,7 +16,10 @@ import urllib.request
 
 from verify import verify
 
-BASE = "http://localhost:8420"
+import os
+BASE = os.environ.get("DATASET_URL", "http://localhost:8420")
+# public URL for images the phone will load (defaults to BASE)
+PUBLIC_BASE = os.environ.get("PUBLIC_DATASET_URL", BASE)
 
 
 def get(path: str) -> dict:
@@ -60,7 +63,7 @@ def build_contract(slug: str) -> dict:
                 "oemNumber": record.get("manufacturer_part_number") if record else None,
                 "isOrderable": record.get("is_orderable") if record else False,
                 "hotspot": record.get("hotspot") if record else None,
-                "diagramImageUrl": f"/vehicles/{slug}/diagrams/{c.get('diagram_id')}/image",
+                "diagramImageUrl": f"{PUBLIC_BASE}/vehicles/{slug}/diagrams/{c.get('diagram_id')}/image",
                 "flags": flags,
             })
 
