@@ -1,11 +1,63 @@
-import { useEffect } from "react";
-import { View, Text, StyleSheet, Pressable, ActivityIndicator } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { router } from "expo-router";
 import { useAuth } from "@/hooks/useAuth";
-import { logOut } from "@/services/auth.service";
+import DashboardHeader from "../components/DashboardHeader";
+import EmptyCard from "../components/EmptyCard";
+import FilterTabs from "../components/FilterTabs";
+import FloatingActionButton from "../components/FloatingActionButton";
+import ProcessingCard from "../components/ProcessingCard";
+import VehicleCard from "../components/VehicleCard";
+
+type DashboardItem =
+  | {
+      type: "vehicle";
+      id: string;
+      title: string;
+      subtitle: string;
+      status?: string;
+      date: string;
+    }
+  | { type: "processing"; id: string; title: string; progress: number }
+  | { type: "empty"; id: string };
+
+const initialItems: DashboardItem[] = [
+  {
+    type: "vehicle",
+    id: "vehicle-1",
+    title: "UFO 1",
+    subtitle: "Toyota • Celica • 1999",
+    status: "Ready",
+    date: "Updated 2h ago",
+  },
+  {
+    type: "vehicle",
+    id: "vehicle-2",
+    title: "FSM656",
+    subtitle: "Mazda • RX-7 • 1993",
+    status: "Pending",
+    date: "Updated 1d ago",
+  },
+  {
+    type: "processing",
+    id: "processing-1",
+    title: "Video processing",
+    progress: 0.72,
+  },
+];
+
+const tabOptions = ["All", "Ready", "Pending"];
 
 export default function DashboardScreen() {
   const { user, initializing, isLoggedIn } = useAuth();
+  const [activeTab, setActiveTab] = useState("All");
+  const [items] = useState<DashboardItem[]>(initialItems);
 
   useEffect(() => {
     if (!initializing && !isLoggedIn) {
@@ -13,51 +65,105 @@ export default function DashboardScreen() {
     }
   }, [initializing, isLoggedIn]);
 
+  const filteredItems = useMemo(() => {
+    if (activeTab === "All") {
+      return items;
+    }
+
+    if (activeTab === "Ready") {
+      return items.filter(
+        (item) => item.type === "vehicle" && item.status === "Ready",
+      );
+    }
+
+    return items.filter(
+      (item) => item.type === "vehicle" && item.status === "Pending",
+    );
+  }, [activeTab, items]);
+
   if (initializing) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator />
+        <ActivityIndicator color="#5B4FE5" />
       </View>
     );
   }
 
   if (!isLoggedIn) {
-    // Redirect effect above will kick in; render nothing meanwhile.
     return null;
   }
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Welcome{user?.email ? `, ${user.email}` : ""}</Text>
-      <Text style={styles.subtitle}>
-        This is your team's starting point. Wire up screens here for cars, parts,
-        blueprints, and customers using the services in src/services.
-      </Text>
+    <View style={styles.screen}>
+      <View style={styles.content}>
+        <DashboardHeader
+          userName={user?.displayName || user?.email?.split("@")[0] || "there"}
+        />
+        <FilterTabs
+          options={tabOptions}
+          selected={activeTab}
+          onSelect={setActiveTab}
+        />
 
-      <Pressable style={styles.button} onPress={() => router.push("/file-upload")}>
-        <Text style={styles.buttonText}>Continue to Upload</Text>
-      </Pressable>
+        <FlatList
+          data={filteredItems}
+          keyExtractor={(item) => item.id}
+          contentContainerStyle={styles.listContent}
+          showsVerticalScrollIndicator={false}
+          renderItem={({ item }) => {
+            if (item.type === "vehicle") {
+              return (
+                <VehicleCard
+                  title={item.title}
+                  subtitle={item.subtitle}
+                  status={item.status}
+                  statusVariant={
+                    item.status === "Pending" ? "pending" : "success"
+                  }
+                  date={item.date}
+                  onPressMore={() => router.push("/diagnosis-result")}
+                  onPressMenu={() => undefined}
+                />
+              );
+            }
 
-      <Pressable style={styles.secondaryButton} onPress={() => logOut()}>
-        <Text style={styles.secondaryButtonText}>Log Out</Text>
-      </Pressable>
+            if (item.type === "processing") {
+              return (
+                <ProcessingCard
+                  title={item.title}
+                  label="Processing video..."
+                />
+              );
+            }
+
+            return <EmptyCard />;
+          }}
+        />
+      </View>
+
+      <FloatingActionButton onPress={() => router.push("/file-upload")} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 24, gap: 16, justifyContent: "center" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  title: { fontSize: 22, fontWeight: "600" },
-  subtitle: { fontSize: 15, color: "#555", lineHeight: 22 },
-  button: {
-    backgroundColor: "#111",
-    borderRadius: 8,
-    padding: 14,
-    alignItems: "center",
-    marginTop: 8,
+  screen: {
+    flex: 1,
+    backgroundColor: "#E4E1EC",
   },
-  buttonText: { color: "#fff", fontWeight: "600", fontSize: 16 },
-  secondaryButton: { padding: 14, alignItems: "center" },
-  secondaryButtonText: { color: "#111", fontSize: 14 },
+  content: {
+    flex: 1,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 96,
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#E4E1EC",
+  },
+  listContent: {
+    paddingBottom: 20,
+  },
 });
