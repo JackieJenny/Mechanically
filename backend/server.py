@@ -23,6 +23,21 @@ from pipeline import build_contract, get
 from rank import rank
 
 app = FastAPI(title="Partly demo backend")
+@app.on_event("startup")
+def _warmup_ocr():
+    # loads the EasyOCR models once (~1-2 min) while the server boots, so the
+    # first real /read-plate call doesn't pay that cost. Runs in a thread so it
+    # doesn't block the server from accepting other requests meanwhile.
+    import threading
+    def _run():
+        try:
+            from plate import warmup
+            warmup()
+            print("[startup] OCR warmup complete")
+        except Exception as e:
+            print(f"[startup] OCR warmup failed: {e}")
+    threading.Thread(target=_run, daemon=True).start()
+    
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
 )
@@ -72,3 +87,20 @@ async def analyze_video(slug: str = Form(...), video: UploadFile = File(...)) ->
             os.remove(tmp)
 
     return _analyze(slug, transcript)
+
+@app.post("/read-plate")
+async def read_plate(image: UploadFile = File(...)) -> dict:
+    """Upload a photo of a number plate, get the extracted text back."""
+    from plate import extract_plate  # lazy import (loads torch/easyocr once)
+
+    suffix = os.path.splitext(image.filename or "")[1] or ".jpg"
+    tmp = tempfile.mktemp(suffix=suffix)
+    try:
+        with open(tmp, "wb") as f:
+            f.write(await image.read())
+        return extract_plate(tmp)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+

@@ -1,9 +1,10 @@
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { JobProvider } from "@/context/JobContext";
 
 export default function RootLayout() {
   return (
-    <>
+    <JobProvider>
       <StatusBar style="auto" />
       <Stack screenOptions={{ headerTitleAlign: "center" }}>
         <Stack.Screen name="index" options={{ title: "Dashboard" }} />
@@ -13,6 +14,6 @@ export default function RootLayout() {
         <Stack.Screen name="customer-detail" options={{ title: "Customer Detail" }} />
         <Stack.Screen name="diagnosis-result" options={{ title: "Diagnosis Result" }} />
       </Stack>
-    </>
+    </JobProvider>
   );
 }
