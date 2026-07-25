@@ -7,7 +7,7 @@ import { CarModelViewer } from "@/components/CarModelViewer";
 // TODO: swap for the actual model tied to this diagnosis result once
 // vehicle-specific models exist. For MVP this can stay a single shared glb.
 // import CarModelAsset from "@/assets/models/hyundai_iload_compressed.glb";
-import CarModelAsset from "@/assets/models/WireframedV2NEWabsoluteGIGAinsanelydecimatedhyundai.glb";
+import CarModelAsset from "@/assets/models/V2WireframedV2NEWabsoluteGIGAinsanelydecimatedhyundai.glb";
 
 
 export default function DiagnosisResultScreen() {

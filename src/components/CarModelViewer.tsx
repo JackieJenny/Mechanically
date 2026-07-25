@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, Suspense, Component, ReactNode } from "react";
 import { StyleSheet, View, ViewStyle, Text } from "react-native";
-import { Canvas, useFrame, useLoader } from "@react-three/fiber/native";
+import { Canvas, useLoader } from "@react-three/fiber/native";
+import { OrbitControls } from "@react-three/drei/native";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader";
 import { Asset } from "expo-asset";
 import * as THREE from "three";
@@ -28,10 +29,6 @@ function LoadedModel({ uri, wireframe }: { uri: string; wireframe?: boolean }) {
       }
     });
   }, [gltf, wireframe]);
-
-  useFrame(() => {
-    if (ref.current) ref.current.rotation.y += 0.005;
-  });
 
   return <primitive ref={ref} object={gltf.scene} />;
 }
@@ -93,11 +90,12 @@ export function CarModelViewer({ source, style, wireframe }: CarModelViewerProps
   return (
     <View style={[styles.container, style]}>
       <ModelErrorBoundary>
-        <Canvas camera={{ position: [0, 10, 10], fov: 60 }}>
+        <Canvas camera={{ position: [0, 10, 20], fov: 60 }}>
           <ambientLight intensity={0.4} />
           <hemisphereLight args={["#ffffff", "#444444", 0.8]} />
           <directionalLight position={[5, 8, 5]} intensity={1.5} />
           <directionalLight position={[-5, 3, -5]} intensity={0.6} />
+          <OrbitControls enablePan={false} enableZoom={true} enableRotate={true} />
           <Suspense fallback={null}>
             {uri && <LoadedModel uri={uri} wireframe={wireframe} />}
           </Suspense>
