@@ -29,7 +29,7 @@ export default function SignupScreen() {
     setLoading(true);
     try {
       await signUp(email, password, name.trim());
-      router.replace("/");
+      router.replace("/onboarding");
     } catch (err: any) {
       setError(getAuthErrorMessage(err));
     } finally {
