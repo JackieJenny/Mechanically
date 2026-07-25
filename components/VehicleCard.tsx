@@ -10,6 +10,7 @@ export interface VehicleCardProps {
   status?: string;
   statusVariant?: "success" | "pending";
   date: string;
+  moreLabel?: string;        
   onPressMore: () => void;
   onPressMenu?: () => void;
   onEdit?: () => void;
@@ -22,6 +23,7 @@ const VehicleCard: FC<VehicleCardProps> = ({
   status,
   statusVariant,
   date,
+  moreLabel,                 
   onPressMore,
   onPressMenu,
   onEdit,
@@ -70,7 +72,7 @@ const VehicleCard: FC<VehicleCardProps> = ({
       <View style={styles.footerRow}>
         <Text style={styles.date}>{date}</Text>
         <Pressable onPress={onPressMore} style={styles.linkButton}>
-          <Text style={styles.linkText}>View More</Text>
+          <Text style={styles.linkText}>{moreLabel ?? "View More"}</Text>
           <Ionicons name="chevron-forward" size={16} color="#5B4FE5" />
         </Pressable>
       </View>

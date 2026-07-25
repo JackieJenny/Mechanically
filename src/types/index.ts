@@ -12,7 +12,8 @@ export interface Car {
   model: string;
   year: number;
   plateNumber?: string;
-  status?: "ready" | "pending"; // "pending" = low-confidence scan, needs review
+  status: "pending" | "ready" | "ordered"; // "pending" = low-confidence scan, needs review
+  order?: any;
   ownerId?: string;   // Customer id, if linked
   createdBy: string;  // Firebase Auth uid of the app user who added it
   createdAt: number;

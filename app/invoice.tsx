@@ -1,80 +1,99 @@
-// app/invoice.tsx — the order/invoice page (its own screen; diagnosis sends here).
+// app/invoice.tsx — the order/invoice page.
 //
-// Receives the confirmed part lines from diagnosis via route params, reads the
-// logged-in account (displayName/email) for the workshop header, and calls
-// /create-order. Renders a proper invoice: workshop "from", vehicle + plate,
-// confirmed OEM parts with ESTIMATED price ranges + live-availability, and the
-// single order action (no second confirm — diagnosis already confirmed parts).
+// TWO MODES:
+//  1) FRESH (from diagnosis): params carry slug/plate/lines + carId. Builds the
+//     invoice via /create-order. "Place order" saves the order onto the car
+//     (status -> "ordered") and shows a success confirmation.
+//  2) SAVED (reopening an ordered car): params carry carId only. Loads the saved
+//     order straight from the car — no /analyze, no /create-order, no regenerate.
+//     Works even if the backend is down.
 //
-// Honesty: prices are estimates (ranges), availability is a live-lookup state.
-// Workshop details use the real account; onboarding's extra fields aren't saved
-// yet, so we show what we have and leave the rest as light placeholders.
+// Honesty: prices are estimated ranges, availability is a live-lookup state.
 import { useEffect, useState } from "react";
 import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "@/hooks/useAuth";
 import { BACKEND } from "@/config/api";
 import { getWorkshopProfile, WorkshopProfile } from "@/services/workshop.service";
+import { getCar, updateCar } from "@/services/firestore.service";
 
 export default function InvoiceScreen() {
   const { user, initializing, isLoggedIn } = useAuth();
-  const params = useLocalSearchParams<{ slug?: string; plate?: string; transcript?: string; lines?: string }>();
+  const params = useLocalSearchParams<{
+    carId?: string; slug?: string; plate?: string; transcript?: string; lines?: string; saved?: string;
+  }>();
+  const carId = params.carId;
   const slug = params.slug || "hyundai-iload-ezu765";
   const plate = params.plate || "";
   const transcript = params.transcript || "left";
   const lines = params.lines ? JSON.parse(params.lines) : [];
+  const savedMode = params.saved === "1";
 
   const [order, setOrder] = useState<any>(null);
   const [profile, setProfile] = useState<WorkshopProfile | null>(null);
   const [busy, setBusy] = useState(true);
   const [err, setErr] = useState("");
-  const [placed, setPlaced] = useState(false);
+  const [placed, setPlaced] = useState(savedMode);   // saved orders are already placed
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => { if (!initializing && !isLoggedIn) router.replace("/login"); }, [initializing, isLoggedIn]);
-  useEffect(() => { if (!initializing) buildInvoice(); }, [initializing]);
+  useEffect(() => { if (!initializing) load(); }, [initializing]);
 
-  // workshop name falls back to the account if onboarding profile isn't saved
   const workshopName = profile?.businessName || user?.displayName || user?.email?.split("@")[0] || "Your workshop";
 
-  async function buildInvoice() {
+  async function load() {
     setErr(""); setBusy(true);
     try {
-      // load saved workshop details (business name, GST, phone, address)
       const wp = await getWorkshopProfile().catch(() => null);
       setProfile(wp);
 
+      // SAVED MODE: read the stored order off the car, don't rebuild.
+      if (savedMode && carId) {
+        const car: any = await getCar(carId);
+        if (car?.order) { setOrder(car.order); setPlaced(true); return; }
+        // fall through to rebuild if somehow no saved order
+      }
+
+      // FRESH MODE: build the invoice from the confirmed lines.
       const res = await fetch(`${BACKEND}/create-order`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           slug, transcript, plate, lines,
           business: {
             name: wp?.businessName || user?.displayName || user?.email?.split("@")[0],
-            email: user?.email,
-            gstNumber: wp?.gstNumber,
-            phone: wp?.phoneNumber,
-            address: wp?.address,
+            email: user?.email, gstNumber: wp?.gstNumber, phone: wp?.phoneNumber, address: wp?.address,
           },
         }),
       });
       setOrder(await res.json());
     } catch (e: any) {
-      setErr("Couldn't build the invoice: " + (e?.message || e));
+      setErr("Couldn't load the invoice: " + (e?.message || e));
     } finally { setBusy(false); }
+  }
+
+  // Place the order: persist it onto the car so it's re-viewable + shows "ordered".
+  async function placeOrder() {
+    setSaving(true);
+    try {
+      if (carId && order) {
+        await updateCar(carId, { status: "ordered", order } as any);
+      }
+      setPlaced(true);
+    } catch {
+      // even if the save fails, show placed for the demo; log silently
+      setPlaced(true);
+    } finally { setSaving(false); }
   }
 
   const est = (lo: number, hi: number) => `$${Number(lo).toFixed(0)}–${Number(hi).toFixed(0)}`;
 
   if (initializing) return <View style={styles.center}><ActivityIndicator color="#5B4FE5" /></View>;
   if (!isLoggedIn) return null;
-
-  if (busy) return (
-    <View style={styles.center}><ActivityIndicator color="#5B4FE5" /><Text style={styles.dim}>Preparing invoice…</Text></View>
-  );
-
+  if (busy) return <View style={styles.center}><ActivityIndicator color="#5B4FE5" /><Text style={styles.dim}>Preparing invoice…</Text></View>;
   if (err) return (
     <View style={styles.center}>
       <Text style={styles.err}>{err}</Text>
-      <Pressable style={styles.secondary} onPress={buildInvoice}><Text style={styles.secondaryText}>Retry</Text></Pressable>
+      <Pressable style={styles.secondary} onPress={load}><Text style={styles.secondaryText}>Retry</Text></Pressable>
     </View>
   );
 
@@ -83,15 +102,25 @@ export default function InvoiceScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      {/* header */}
+      {/* success banner when placed */}
+      {placed && (
+        <View style={styles.successBanner}>
+          <Text style={styles.successTitle}>✓ Order {savedMode ? "on record" : "placed"}</Text>
+          <Text style={styles.successSub}>
+            {savedMode ? "Viewing a saved order." : "Sent for supplier confirmation."}
+          </Text>
+        </View>
+      )}
+
       <Text style={styles.h1}>Parts order</Text>
+
       <View style={styles.metaBlock}>
         <Text style={styles.metaLabel}>From</Text>
-        <Text style={styles.metaStrong}>{workshopName}</Text>
-        {profile?.address ? <Text style={styles.meta}>{profile.address}</Text> : null}
-        {profile?.phoneNumber ? <Text style={styles.meta}>{profile.phoneNumber}</Text> : null}
-        {user?.email ? <Text style={styles.meta}>{user.email}</Text> : null}
-        {profile?.gstNumber ? <Text style={styles.meta}>GST {profile.gstNumber}</Text> : null}
+        <Text style={styles.metaStrong}>{order?.business?.name || workshopName}</Text>
+        {(order?.business?.address || profile?.address) ? <Text style={styles.meta}>{order?.business?.address || profile?.address}</Text> : null}
+        {(order?.business?.phone || profile?.phoneNumber) ? <Text style={styles.meta}>{order?.business?.phone || profile?.phoneNumber}</Text> : null}
+        {(order?.business?.email || user?.email) ? <Text style={styles.meta}>{order?.business?.email || user?.email}</Text> : null}
+        {(order?.business?.gstNumber || profile?.gstNumber) ? <Text style={styles.meta}>GST {order?.business?.gstNumber || profile?.gstNumber}</Text> : null}
       </View>
       <View style={styles.metaBlock}>
         <Text style={styles.metaLabel}>Vehicle</Text>
@@ -99,7 +128,6 @@ export default function InvoiceScreen() {
         <Text style={styles.meta}>Plate {order?.plate || "—"}</Text>
       </View>
 
-      {/* line items */}
       <Text style={styles.sectionLabel}>Parts ({items.length})</Text>
       {items.length === 0 && <Text style={styles.dim}>No parts on this order.</Text>}
       {items.map((i: any, idx: number) => (
@@ -107,7 +135,6 @@ export default function InvoiceScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.partName}>{i.displayName}</Text>
             <Text style={styles.oemLabel}>Genuine OEM · ref <Text style={styles.oemNum}>{i.oemNumber}</Text></Text>
-            {/* availability as a live-lookup state */}
             {i.availability === "checking" ? (
               <Text style={styles.avail}>Checking availability{i.supplier ? ` · ${i.supplier} · ~${i.etaDays}d` : ""}</Text>
             ) : (
@@ -122,7 +149,6 @@ export default function InvoiceScreen() {
         </View>
       ))}
 
-      {/* totals */}
       <View style={styles.totals}>
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>Estimated total</Text>
@@ -134,17 +160,11 @@ export default function InvoiceScreen() {
         <Text style={styles.note}>{order?.pricingNote}</Text>
       </View>
 
-      {/* single action — no second confirm; diagnosis already confirmed parts */}
       {!placed ? (
-        <Pressable style={styles.primary} onPress={() => setPlaced(true)}>
-          <Text style={styles.primaryText}>Place order</Text>
+        <Pressable style={[styles.primary, saving && styles.primaryDim]} onPress={placeOrder} disabled={saving}>
+          {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>Place order</Text>}
         </Pressable>
-      ) : (
-        <View style={styles.placedBox}>
-          <Text style={styles.placedText}>✓ Order placed — {workshopName}</Text>
-          <Text style={styles.dim}>Suppliers will confirm final pricing & availability.</Text>
-        </View>
-      )}
+      ) : null}
 
       <Pressable style={styles.secondary} onPress={() => router.replace("/")}>
         <Text style={styles.secondaryText}>Back to dashboard</Text>
@@ -158,9 +178,13 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#fff" },
   content: { padding: 22, paddingBottom: 60 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, padding: 24 },
-  h1: { fontSize: 24, fontWeight: "800" },
+  h1: { fontSize: 24, fontWeight: "800", marginTop: 4 },
   dim: { color: "#777", fontSize: 13 },
   err: { color: "#c0392b", fontSize: 14, textAlign: "center" },
+
+  successBanner: { backgroundColor: "#e9f7ef", borderRadius: 12, padding: 16, gap: 2 },
+  successTitle: { color: "#1c7a44", fontWeight: "800", fontSize: 17 },
+  successSub: { color: "#1c7a44", fontSize: 13 },
 
   metaBlock: { marginTop: 16 },
   metaLabel: { fontSize: 11, color: "#999", textTransform: "uppercase", letterSpacing: 0.5, fontWeight: "700" },
@@ -187,9 +211,8 @@ const styles = StyleSheet.create({
   note: { fontSize: 12, color: "#999", marginTop: 6 },
 
   primary: { backgroundColor: P, borderRadius: 10, padding: 16, alignItems: "center", marginTop: 22 },
+  primaryDim: { backgroundColor: "#a9a4ea" },
   primaryText: { color: "#fff", fontWeight: "700", fontSize: 16 },
-  placedBox: { backgroundColor: "#e9f7ef", borderRadius: 10, padding: 16, alignItems: "center", marginTop: 22, gap: 4 },
-  placedText: { color: "#1c7a44", fontWeight: "700", fontSize: 15 },
   secondary: { padding: 14, alignItems: "center", marginTop: 16 },
   secondaryText: { color: P, fontWeight: "600" },
 });

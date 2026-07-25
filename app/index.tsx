@@ -56,6 +56,12 @@ export default function DashboardScreen() {
     if (!initializing && !isLoggedIn) router.replace("/signup");
   }, [initializing, isLoggedIn]);
 
+  useEffect(() => {
+  if (initializing || !isLoggedIn) return;
+  const t = setTimeout(() => loadCars(), 6000);   // just after the 5s flip
+  return () => clearTimeout(t);
+}, [initializing, isLoggedIn, loadCars]);
+
   const filteredCars = useMemo(() => {
     if (activeTab === "All") return cars;
     const wanted = activeTab === "Ready" ? "ready" : "pending";
@@ -108,15 +114,33 @@ export default function DashboardScreen() {
           ListEmptyComponent={<EmptyCard />}
           renderItem={({ item: car }) => (
             <VehicleCard
-              title={car.plateNumber || `${car.make} ${car.model}`}
-              subtitle={`${car.make} • ${car.model} • ${car.year}`}
-              status={car.status === "pending" ? "Pending" : "Ready"}
-              statusVariant={car.status === "pending" ? "pending" : "success"}
-              date={formatDate(car.updatedAt ?? car.createdAt)}
-              onPressMore={() => router.push(`/customer-detail?carId=${car.id}`)}
-              onEdit={() => setEditingCar(car)}
-              onDelete={() => handleDelete(car.id)}
-            />
+  title={car.plateNumber || `${car.make} ${car.model}`}
+  subtitle={`${car.make} • ${car.model} • ${car.year}`}
+  status={car.status === "pending" ? "Pending" : car.status === "ordered" ? "Ordered" : "Ready"}
+  statusVariant={car.status === "pending" ? "pending" : "success"}
+  date={formatDate(car.updatedAt ?? car.createdAt)}
+  moreLabel={
+    car.status === "ordered" ? "View invoice"
+    : car.status === "pending" ? "Processing…"
+    : "View diagnosis"
+  }
+  onPressMore={() => {
+    if (car.status === "pending") {
+      Alert.alert("Still analysing", "We're identifying the damaged parts. This card will be ready shortly.");
+      return;
+    }
+    if (car.status === "ordered") {
+      router.push({ pathname: "/invoice", params: { carId: car.id, saved: "1" } });
+      return;
+    }
+    router.push({
+      pathname: "/diagnosis-flow",
+      params: { slug: "hyundai-iload-ezu765", plate: car.plateNumber ?? "", carId: car.id },
+    });
+  }}
+  onEdit={() => setEditingCar(car)}
+  onDelete={() => handleDelete(car.id)}
+/>
           )}
         />
       </View>
