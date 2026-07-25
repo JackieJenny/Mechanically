@@ -26,6 +26,7 @@ app/                  Screens (Expo Router - each file is a route)
 
 src/
   config/firebase.ts    Firebase SDK init (reads keys from env)
+  config/api.ts          Shared HOST/BACKEND constants — the one place to edit the backend IP
   context/JobContext.tsx  In-progress job state (video analysis, plate) — survives navigation
   services/
     auth.service.ts      signUp, logIn, logOut, subscribeToAuthChanges
@@ -83,16 +84,29 @@ storage.rules            Storage security rules (starter: any signed-in user)
 4. **Set your backend HOST**
 
    Phones on a hotspot can't reach `localhost` — the app needs your
-   laptop's actual Wi-Fi IP. Find it:
+   laptop's actual Wi-Fi IP. There's a single shared source of truth for
+   this: `src/config/api.ts`, which exports `HOST` and `BACKEND`. Every
+   screen that talks to the backend imports `BACKEND` from there instead of
+   hardcoding its own copy — so when you're demoing on a different
+   machine/network, this is the **only** file you need to edit.
+
+   Find your IP:
    ```
    ipconfig
    ```
    Grab the **Wi-Fi adapter IPv4** (not the WSL vEthernet one — it can
-   change between sessions, so re-check before demoing). Set `HOST` in
-   these three files:
-   - `src/context/JobContext.tsx`
-   - `app/customer-detail.tsx`
-   - `app/diagnosis.tsx`
+   change between sessions, so re-check before demoing). Update it in:
+   - `src/config/api.ts` — that's it, just this one file
+
+   Currently `BACKEND` is consumed by:
+   - `src/context/JobContext.tsx` (background video analysis)
+   - `app/customer-detail.tsx` (plate scan)
+
+   (`app/diagnosis.tsx` also has its own hardcoded `HOST`, unrelated to the
+   shared config. It doesn't need updating — that screen isn't currently
+   reachable from the app; nothing navigates to `/diagnosis`, only
+   `/diagnosis-result`. Wire it up to `src/config/api.ts` too whenever it
+   gets swapped back into the flow — see "Still TODO" below.)
 
 5. **Run the backend servers** (two separate terminals)
 
@@ -187,7 +201,11 @@ the background while the mechanic scans the plate on the next screen.
 ## Still TODO / known gaps
 
 - **diagnosis-result** is a proof screen, not the polished card UI. Swap in
-  `diagnosis.tsx` rendering (data is already in `JobContext`).
+  `diagnosis.tsx` rendering (data is already in `JobContext`). Note:
+  `diagnosis.tsx` currently has no live navigation pointing at it anywhere
+  in the app (confirmed via grep for `router.push`/`Link` — only
+  `/diagnosis-result` is ever pushed to) and its hardcoded `HOST` is stale;
+  update it when this screen actually gets wired back in.
 - **/create-order** endpoint exists as a snippet; wire the invoice/order
   screen if time. Uses the confirmed plate (in `JobContext`) + confirmed
   part choices.
