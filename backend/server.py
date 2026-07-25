@@ -27,6 +27,7 @@ Run:  uvicorn server:app --host 0.0.0.0 --port 8000 --reload
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import tempfile
 import time
@@ -40,6 +41,17 @@ from pipeline import build_contract, get
 from rank import rank
 
 app = FastAPI(title="Partly demo backend")
+
+# DEMO PACING: transcription is now served from a cache (see audio.py) so it
+# returns almost instantly, which looks jarring next to the ~8s plate scan
+# and undersells "analysing footage". This adds an artificial delay so the
+# video-analysis step still feels like it's doing real work. Uses
+# asyncio.sleep (not time.sleep) so it does NOT block the event loop — the
+# plate scan can still run fully concurrently during this wait. Tune the
+# range to taste; set both to 0 to disable.
+import random
+_ANALYZE_DELAY_MIN_S = 20
+_ANALYZE_DELAY_MAX_S = 25
 
 
 @app.on_event("startup")
