@@ -31,7 +31,7 @@ const initialItems: DashboardItem[] = [
   {
     type: "vehicle",
     id: "vehicle-1",
-    title: "Toyota Celica",
+    title: "UFO 1",
     subtitle: "Toyota • Celica • 1999",
     status: "Ready",
     date: "Updated 2h ago",
@@ -39,9 +39,9 @@ const initialItems: DashboardItem[] = [
   {
     type: "vehicle",
     id: "vehicle-2",
-    title: "Mazda RX-7",
+    title: "FSM656",
     subtitle: "Mazda • RX-7 • 1993",
-    status: "Ready",
+    status: "Pending",
     date: "Updated 1d ago",
   },
   {
@@ -121,7 +121,7 @@ export default function DashboardScreen() {
                     item.status === "Pending" ? "pending" : "success"
                   }
                   date={item.date}
-                  onPressMore={() => undefined}
+                  onPressMore={() => router.push("/diagnosis-result")}
                   onPressMenu={() => undefined}
                 />
               );
@@ -141,7 +141,7 @@ export default function DashboardScreen() {
         />
       </View>
 
-      <FloatingActionButton onPress={() => undefined} />
+      <FloatingActionButton onPress={() => router.push("/file-upload")} />
     </View>
   );
 }
