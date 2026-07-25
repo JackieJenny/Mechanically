@@ -14,6 +14,8 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { saveWorkshopProfile } from "@/services/workshop.service";
+import { seedDemoCar } from "@/services/firestore.service";
+import { auth } from "@/config/firebase";
 
 export default function OnboardingScreen() {
   const [businessName, setBusinessName] = useState("");
@@ -31,7 +33,7 @@ export default function OnboardingScreen() {
     return null;
   }
 
-  async function handleContinue() {
+async function handleContinue() {
     setError(null);
     const validationError = validate();
     if (validationError) {
@@ -46,6 +48,11 @@ export default function OnboardingScreen() {
         phoneNumber: phoneNumber.trim(),
         address: address.trim(),
       });
+
+      // seed the demo "evidence" car so the new account's dashboard isn't empty
+      const uid = auth.currentUser?.uid;
+      if (uid) await seedDemoCar(uid).catch(() => {});
+
       router.replace("/onboarding-complete");
     } catch (err: any) {
       setError(err?.message ?? "Couldn't save your details. Please try again.");

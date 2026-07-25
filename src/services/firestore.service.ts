@@ -67,6 +67,21 @@ export const getCarsForCustomer = async (customerId: string) => {
 };
 export const deleteCar = (id: string) => removeItem("cars", id);
 
+// Seed a demo "evidence" vehicle so a new account's dashboard isn't empty.
+// Uses addCar, which auto-adds createdAt. Must set createdBy so it shows for
+// this user (dashboard queries where createdBy == uid).
+export const seedDemoCar = (uid: string) =>
+  addCar({
+    createdBy: uid,
+    plateNumber: "NYE733",
+    make: "Toyota",
+    model: "HiAce",
+    year: 2018,
+    status: "ready",
+  } as any);   // `as any` only if the Car type is strict about omitted fields
+
+
+
 // Parts -------------------------------------------------------------------
 
 export const addPart = (data: Omit<Part, "id" | "createdAt">) => addItem("parts", data);

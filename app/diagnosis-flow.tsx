@@ -32,10 +32,11 @@ type Sel = { partId: string; include: boolean };
 
 export default function DiagnosisFlowScreen() {
   const { initializing, isLoggedIn } = useAuth();
-  const params = useLocalSearchParams<{ slug?: string; plate?: string; transcript?: string }>();
+  const params = useLocalSearchParams<{ slug?: string; plate?: string; transcript?: string; carId?: string }>();
   const slug = params.slug || "hyundai-iload-ezu765";
   const plate = params.plate || "";
   const transcript = params.transcript || "left";
+  const carId = params.carId;   // add to the useLocalSearchParams destructure/reads
 
   const [contract, setContract] = useState<Contract | null>(null);
   const [sel, setSel] = useState<Record<string, Sel>>({});
@@ -72,7 +73,7 @@ export default function DiagnosisFlowScreen() {
       .map(([area, v]) => ({ area, partId: v.partId }));
     router.push({
       pathname: "/invoice",
-      params: { slug, plate, transcript, lines: JSON.stringify(lines) },
+      params: { slug, plate, transcript, carId, lines: JSON.stringify(lines) },
     });
   }
 
