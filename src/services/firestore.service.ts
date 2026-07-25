@@ -68,16 +68,26 @@ export const createCarFromJob = async ({
   contract: any;
   createdBy: string;
 }) => {
-  return addCar({
+  const id = await addCar({
     createdBy,
     plateNumber: plate,
     make: "Hyundai",
     model: "iLoad",
     year: 2021, // TODO: confirm actual year
-    status: "ready",
+    status: "pending",
     order: contract,
   } as any);
+
+  // DEMO ONLY: hardcoded 5s "processing" placeholder so a newly-added car
+  // visibly shows Pending -> Ready in front of an audience. Not tied to any
+  // real analysis/review step — replace with real logic post-demo.
+  setTimeout(() => {
+    updateCar(id, { status: "ready" }).catch(() => {});
+  }, 5000);
+
+  return id;
 };
+
 export const getCar = (id: string) => getItem<Car>("cars", id);
 export const getCars = () => getAllItems<Car>("cars");
 export const getCarsForCustomer = async (customerId: string) => {
