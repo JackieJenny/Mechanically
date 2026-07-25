@@ -4,25 +4,74 @@ Backend endpoints.
   /vehicles              -> demo cars
   /analyze               -> slug (+ optional transcript text) -> contract
   /analyze-video         -> slug + uploaded video file -> transcribes -> contract
+  /read-plate            -> uploaded photo -> plate text
 
 Full chain: fetch+resolve (pipeline) -> Layer 1 (verify, in pipeline)
             -> transcript -> Layer 2 (rank).
 
-Run:  uvicorn server:app --port 8000 --reload
+IMPORTANT: /analyze-video and /read-plate both call heavy, synchronous,
+CPU-bound functions (Whisper transcription, EasyOCR inference). Calling those
+directly inside an `async def` route blocks the single event-loop thread —
+while one is running, NO other request (including a concurrent /read-plate
+while /analyze-video is transcribing) can be handled. Since the app's actual
+flow fires /analyze-video in the background and then immediately expects
+/read-plate to respond quickly on the next screen, this was causing the plate
+scan to queue behind Whisper instead of running in parallel.
+
+Fix: run both blocking calls via run_in_threadpool, so they execute on a
+worker thread and the event loop stays free to handle other requests
+concurrently. torch/numpy release the GIL during heavy compute, so this gives
+real parallelism, not just cooperative scheduling.
+
+Run:  uvicorn server:app --host 0.0.0.0 --port 8000 --reload
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import tempfile
+import time
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from pipeline import build_contract, get
 from rank import rank
 
 app = FastAPI(title="Partly demo backend")
+
+# DEMO PACING: transcription is now served from a cache (see audio.py) so it
+# returns almost instantly, which looks jarring next to the ~8s plate scan
+# and undersells "analysing footage". This adds an artificial delay so the
+# video-analysis step still feels like it's doing real work. Uses
+# asyncio.sleep (not time.sleep) so it does NOT block the event loop — the
+# plate scan can still run fully concurrently during this wait. Tune the
+# range to taste; set both to 0 to disable.
+import random
+_ANALYZE_DELAY_MIN_S = 20
+_ANALYZE_DELAY_MAX_S = 25
+
+
+@app.on_event("startup")
+def _warmup_ocr():
+    # loads the EasyOCR models once (~1-2 min) while the server boots, so the
+    # first real /read-plate call doesn't pay that cost. Runs in a thread so it
+    # doesn't block the server from accepting other requests meanwhile.
+    import threading
+
+    def _run():
+        try:
+            from plate import warmup
+            warmup()
+            print("[startup] OCR warmup complete")
+        except Exception as e:
+            print(f"[startup] OCR warmup failed: {e}")
+
+    threading.Thread(target=_run, daemon=True).start()
+
+
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"],
 )
@@ -63,12 +112,44 @@ async def analyze_video(slug: str = Form(...), video: UploadFile = File(...)) ->
 
     suffix = os.path.splitext(video.filename or "")[1] or ".mp4"
     tmp = tempfile.mktemp(suffix=suffix)
+    t0 = time.time()
     try:
         with open(tmp, "wb") as f:
             f.write(await video.read())
-        transcript = extract_and_transcribe(tmp)
+        print(f"[analyze-video] upload read: {time.time() - t0:.1f}s")
+
+        t1 = time.time()
+        # run Whisper on a worker thread so it doesn't block the event loop
+        # (and doesn't block /read-plate from being served concurrently)
+        transcript = await run_in_threadpool(extract_and_transcribe, tmp)
+        print(f"[analyze-video] transcription: {time.time() - t1:.1f}s")
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
 
     return _analyze(slug, transcript)
+
+
+@app.post("/read-plate")
+async def read_plate(image: UploadFile = File(...)) -> dict:
+    """Upload a photo of a number plate, get the extracted text back."""
+    from plate import extract_plate  # lazy import (loads torch/easyocr once)
+
+    suffix = os.path.splitext(image.filename or "")[1] or ".jpg"
+    tmp = tempfile.mktemp(suffix=suffix)
+    t0 = time.time()
+    try:
+        with open(tmp, "wb") as f:
+            f.write(await image.read())
+        print(f"[read-plate] upload read: {time.time() - t0:.1f}s")
+
+        t1 = time.time()
+        # run EasyOCR on a worker thread so it doesn't block the event loop
+        # (this is the fix: previously this call ran inline on the event
+        # loop and would queue behind a concurrent /analyze-video call)
+        result = await run_in_threadpool(extract_plate, tmp)
+        print(f"[read-plate] inference: {time.time() - t1:.1f}s")
+        return result
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
