@@ -6,21 +6,35 @@ heavy model loaded once and reused. EasyOCR (torch-based) — no system binaries
 
 extract_plate(image_path) -> {"plate": str | None, "confidence": float, "candidates": [...]}
 warmup() -> load the models once at startup so the first real request is fast.
+
+SPEED TEST CHANGES (vs previous version):
+- _MAX_W dropped from 1000 -> 700. Plate text is large/high-contrast, so this
+  should have minimal accuracy impact while cutting detection cost (detection
+  scales with pixel count). If plates stop reading reliably, bump this back up
+  a bit (try 800) rather than reverting all the way to 1000.
+- readtext() now passes allowlist=<alphanumerics>, which constrains the
+  recognition stage to plate-relevant characters instead of full text
+  decoding, which can speed up recognition.
 """
 from __future__ import annotations
 
 import re
+import threading
 from PIL import Image
 
 _READER = None
-_MAX_W = 1000   # downscale wide phone photos before OCR — big speedup, ~no accuracy loss
+_READER_LOCK = threading.Lock()
+_MAX_W = 700    # was 1000 — testing lower value for speed; bump back up if accuracy suffers
+_ALLOWLIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 
 def _get_reader():
     global _READER
     if _READER is None:
-        import easyocr
-        _READER = easyocr.Reader(["en"], gpu=False, verbose=False)
+        with _READER_LOCK:
+            if _READER is None:      # double-checked locking
+                import easyocr
+                _READER = easyocr.Reader(["en"], gpu=False, verbose=False)
     return _READER
 
 
@@ -56,7 +70,7 @@ def _plausible_plate(s: str) -> bool:
 def extract_plate(image_path: str) -> dict:
     reader = _get_reader()
     small = _downscale(image_path)
-    results = reader.readtext(small)
+    results = reader.readtext(small, allowlist=_ALLOWLIST)
 
     candidates = []
     for _box, text, conf in results:
