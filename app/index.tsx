@@ -1,112 +1,66 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Alert, FlatList, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
+import { useFocusEffect } from "@react-navigation/native";
 import { useAuth } from "@/hooks/useAuth";
+import { getCarsForUser, deleteCar, updateCar } from "@/services/firestore.service";
+import { Car } from "@/types";
 import DashboardHeader from "../components/DashboardHeader";
 import EditCardModal from "../components/EditCardModal";
 import EmptyCard from "../components/EmptyCard";
 import FilterTabs from "../components/FilterTabs";
 import FloatingActionButton from "../components/FloatingActionButton";
-import ProcessingCard from "../components/ProcessingCard";
 import VehicleCard from "../components/VehicleCard";
 
-type DashboardItem =
-  | {
-      type: "vehicle";
-      id: string;
-      title: string;
-      subtitle: string;
-      status?: string;
-      date: string;
-    }
-  | { type: "processing"; id: string; title: string; progress: number }
-  | { type: "empty"; id: string };
-
-const initialItems: DashboardItem[] = [
-  {
-    type: "vehicle",
-    id: "vehicle-1",
-    title: "UFO 1",
-    subtitle: "Toyota • Celica • 1999",
-    status: "Ready",
-    date: "Updated 2h ago",
-  },
-  {
-    type: "vehicle",
-    id: "vehicle-2",
-    title: "FSM656",
-    subtitle: "Mazda • RX-7 • 1993",
-    status: "Pending",
-    date: "Updated 1d ago",
-  },
-  {
-    type: "vehicle",
-    id: "vehicle-3",
-    title: "Civic Sprint",
-    subtitle: "Honda • Civic • 2008",
-    status: "Ready",
-    date: "Added just now",
-  },
-  {
-    type: "vehicle",
-    id: "vehicle-4",
-    title: "Civic Sprint",
-    subtitle: "Honda • Civic • 2008",
-    status: "Ready",
-    date: "Added just now",
-  },
-  {
-    type: "vehicle",
-    id: "vehicle-5",
-    title: "Civic Sprint",
-    subtitle: "Honda • Civic • 2008",
-    status: "Ready",
-    date: "Added just now",
-  },
-  {
-    type: "processing",
-    id: "processing-1",
-    title: "Video processing",
-    progress: 0.72,
-  },
-];
-
 const tabOptions = ["All", "Ready", "Pending"];
+
+function formatDate(ms?: number) {
+  if (!ms) return "";
+  const mins = Math.floor((Date.now() - ms) / 60000);
+  if (mins < 1) return "Added just now";
+  if (mins < 60) return `Updated ${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Updated ${hours}h ago`;
+  return `Updated ${Math.floor(hours / 24)}d ago`;
+}
 
 export default function DashboardScreen() {
   const { user, initializing, isLoggedIn } = useAuth();
   const [activeTab, setActiveTab] = useState("All");
-  const [items, setItems] = useState<DashboardItem[]>(initialItems);
-  const [editingItem, setEditingItem] = useState<DashboardItem | null>(null);
+  const [cars, setCars] = useState<Car[]>([]);
+  const [loadingCars, setLoadingCars] = useState(true);
+  const [editingCar, setEditingCar] = useState<Car | null>(null);
+
+  const loadCars = useCallback(async () => {
+    if (!user) return;
+    setLoadingCars(true);
+    try {
+      const result = await getCarsForUser(user.uid);
+      result.sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt));
+      setCars(result);
+    } catch (err) {
+      console.error("Failed to load cars", err);
+      Alert.alert("Couldn't load vehicles", "Pull to refresh or try again shortly.");
+    } finally {
+      setLoadingCars(false);
+    }
+  }, [user]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!initializing && isLoggedIn) loadCars();
+    }, [initializing, isLoggedIn, loadCars]),
+  );
 
   useEffect(() => {
-    if (!initializing && !isLoggedIn) {
-      router.replace("/signup");
-    }
+    if (!initializing && !isLoggedIn) router.replace("/signup");
   }, [initializing, isLoggedIn]);
 
-  const filteredItems = useMemo(() => {
-    if (activeTab === "All") {
-      return items;
-    }
-
-    if (activeTab === "Ready") {
-      return items.filter(
-        (item) => item.type === "vehicle" && item.status === "Ready",
-      );
-    }
-
-    return items.filter(
-      (item) => item.type === "vehicle" && item.status === "Pending",
-    );
-  }, [activeTab, items]);
+  const filteredCars = useMemo(() => {
+    if (activeTab === "All") return cars;
+    const wanted = activeTab === "Ready" ? "ready" : "pending";
+    return cars.filter((car) => car.status === wanted);
+  }, [activeTab, cars]);
 
   const handleDelete = (id: string) => {
     Alert.alert("Delete vehicle?", "This can't be undone.", [
@@ -114,29 +68,28 @@ export default function DashboardScreen() {
       {
         text: "Delete",
         style: "destructive",
-        onPress: () => {
-          setItems((prev) => prev.filter((item) => item.id !== id));
+        onPress: async () => {
+          try {
+            await deleteCar(id);
+            setCars((prev) => prev.filter((car) => car.id !== id));
+          } catch {
+            Alert.alert("Couldn't delete", "Try again in a moment.");
+          }
         },
       },
     ]);
   };
 
-  const handleLogout = () => {
-    // TODO: clear stored auth/session state here (for example via AsyncStorage or your auth service)
-    router.replace("/signup");
-  };
+  const handleLogout = () => router.replace("/signup");
 
-  if (initializing) {
+  if (initializing || (loadingCars && cars.length === 0)) {
     return (
       <View style={styles.center}>
         <ActivityIndicator color="#5B4FE5" />
       </View>
     );
   }
-
-  if (!isLoggedIn) {
-    return null;
-  }
+  if (!isLoggedIn) return null;
 
   return (
     <View style={styles.screen}>
@@ -145,83 +98,54 @@ export default function DashboardScreen() {
           userName={user?.displayName || user?.email?.split("@")[0] || "there"}
           onLogout={handleLogout}
         />
-        <FilterTabs
-          options={tabOptions}
-          selected={activeTab}
-          onSelect={setActiveTab}
-        />
+        <FilterTabs options={tabOptions} selected={activeTab} onSelect={setActiveTab} />
 
         <FlatList
-          data={filteredItems}
-          keyExtractor={(item) => item.id}
+          data={filteredCars}
+          keyExtractor={(car) => car.id}
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => {
-            if (item.type === "vehicle") {
-              return (
-                <VehicleCard
-                  title={item.title}
-                  subtitle={item.subtitle}
-                  status={item.status}
-                  statusVariant={
-                    item.status === "Pending" ? "pending" : "success"
-                  }
-                  date={item.date}
-                  onPressMore={() => router.push("/diagnosis-result")}
-                  onPressMenu={() => undefined}
-                  onEdit={() => setEditingItem(item)}
-                  onDelete={() => handleDelete(item.id)}
-                />
-              );
-            }
-
-            if (item.type === "processing") {
-              return (
-                <ProcessingCard
-                  title={item.title}
-                  label="Processing video..."
-                />
-              );
-            }
-
-            return <EmptyCard />;
-          }}
+          ListEmptyComponent={<EmptyCard />}
+          renderItem={({ item: car }) => (
+            <VehicleCard
+              title={car.plateNumber || `${car.make} ${car.model}`}
+              subtitle={`${car.make} • ${car.model} • ${car.year}`}
+              status={car.status === "pending" ? "Pending" : "Ready"}
+              statusVariant={car.status === "pending" ? "pending" : "success"}
+              date={formatDate(car.updatedAt ?? car.createdAt)}
+              onPressMore={() => router.push(`/customer-detail?carId=${car.id}`)}
+              onEdit={() => setEditingCar(car)}
+              onDelete={() => handleDelete(car.id)}
+            />
+          )}
         />
       </View>
 
       <FloatingActionButton onPress={() => router.push("/file-upload")} />
 
       <EditCardModal
-        visible={editingItem !== null}
+        visible={editingCar !== null}
         initialValues={{
-          title:
-            editingItem && editingItem.type === "vehicle"
-              ? editingItem.title
-              : "",
-          subtitle:
-            editingItem && editingItem.type === "vehicle"
-              ? editingItem.subtitle
-              : "",
-          status:
-            editingItem && editingItem.type === "vehicle"
-              ? editingItem.status
-              : undefined,
+          title: editingCar?.plateNumber ?? "",
+          subtitle: editingCar ? `${editingCar.make} • ${editingCar.model} • ${editingCar.year}` : "",
+          status: editingCar?.status === "pending" ? "Pending" : "Ready",
         }}
-        onClose={() => setEditingItem(null)}
-        onSave={(updated) => {
-          setItems((prev) =>
-            prev.map((item) =>
-              item.id === editingItem?.id && item.type === "vehicle"
-                ? {
-                    ...item,
-                    ...updated,
-                    status: updated.status,
-                    date: item.date,
-                  }
-                : item,
-            ),
-          );
-          setEditingItem(null);
+        onClose={() => setEditingCar(null)}
+        onSave={async (updated) => {
+          if (!editingCar) return;
+          const status = updated.status === "Pending" ? "pending" : "ready";
+          try {
+            await updateCar(editingCar.id, { plateNumber: updated.title, status });
+            setCars((prev) =>
+              prev.map((car) =>
+                car.id === editingCar.id ? { ...car, plateNumber: updated.title, status } : car,
+              ),
+            );
+          } catch {
+            Alert.alert("Couldn't save changes", "Try again in a moment.");
+          } finally {
+            setEditingCar(null);
+          }
         }}
       />
     </View>
@@ -229,23 +153,8 @@ export default function DashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: "#E4E1EC",
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 96,
-  },
-  center: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#E4E1EC",
-  },
-  listContent: {
-    paddingBottom: 20,
-  },
+  screen: { flex: 1, backgroundColor: "#E4E1EC" },
+  content: { flex: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 96 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#E4E1EC" },
+  listContent: { paddingBottom: 20 },
 });

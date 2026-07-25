@@ -18,10 +18,21 @@ import { Customer, Car, Part, Blueprint } from "@/types";
 async function addItem<T extends object>(collectionName: string, data: T) {
   const ref = await addDoc(collection(db, collectionName), {
     ...data,
-    createdAt: serverTimestamp(),
+    createdAt: Date.now(), // was serverTimestamp() — mismatched the number type on read
   });
   return ref.id;
 }
+export const getCarsForUser = async (uid: string) => {
+  const snap = await getDocs(query(collection(db, "cars"), where("createdBy", "==", uid)));
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as Car);
+};
+
+export const updateCar = async (
+  id: string,
+  data: Partial<Omit<Car, "id" | "createdAt" | "createdBy">>,
+) => {
+  await setDoc(doc(db, "cars", id), { ...data, updatedAt: Date.now() }, { merge: true });
+}; 
 
 async function getItem<T>(collectionName: string, id: string): Promise<T | null> {
   const snap = await getDoc(doc(db, collectionName, id));

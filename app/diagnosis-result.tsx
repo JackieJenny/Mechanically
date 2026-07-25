@@ -1,17 +1,15 @@
-// app/diagnosis-result.tsx — PROOF-OF-WORKING view (make it pretty later).
-// Reads straight from the shared JobContext: the plate captured on the plate
-// page, and the contract from the background video analysis. Dumps the key
-// facts so you can confirm the whole chain ran: video -> transcript -> parts
-// -> zones, plus the OCR'd plate.
-import { useEffect } from "react";
-import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator } from "react-native";
+// app/diagnosis-result.tsx
+import { useEffect, useState } from "react";
+import { View, Text, ScrollView, StyleSheet, Pressable, ActivityIndicator, Alert } from "react-native";
 import { router } from "expo-router";
 import { useAuth } from "@/hooks/useAuth";
 import { useJob } from "@/context/JobContext";
+import { addCar } from "@/services/firestore.service";
 
 export default function DiagnosisResultScreen() {
-  const { initializing, isLoggedIn } = useAuth();
+  const { initializing, isLoggedIn, user } = useAuth();
   const { plate, contract, analyzing, analyzeError, reset } = useJob();
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!initializing && !isLoggedIn) router.replace("/login");
@@ -21,6 +19,32 @@ export default function DiagnosisResultScreen() {
   if (!isLoggedIn) return null;
 
   const parts = contract?.damagedParts ?? [];
+
+  async function handleSaveAndReturn() {
+    if (!user || !contract?.vehicle) {
+      Alert.alert("Nothing to save", "Vehicle details aren't ready yet.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await addCar({
+        make: contract.vehicle.make ?? "Unknown",
+        model: contract.vehicle.model ?? "Unknown",
+        year: Number(contract.vehicle.year) || new Date().getFullYear(),
+        plateNumber: plate?.trim().toUpperCase() || undefined,
+        status: "ready",
+        createdBy: user.uid,
+      });
+      reset();
+      router.replace("/");
+    } catch (err) {
+      console.error("Failed to save car", err);
+      Alert.alert("Couldn't save", "Try again in a moment.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
@@ -48,7 +72,6 @@ export default function DiagnosisResultScreen() {
           <Text style={styles.label}>Transcript (Whisper)</Text>
           <Text style={styles.body}>{contract.transcript || "— none —"}</Text>
 
-          {/* parts + zones */}
           <Text style={styles.label}>Damaged parts → zones</Text>
           {parts.length === 0 && <Text style={styles.dim}>no parts returned</Text>}
           {parts.map((p: any, i: number) => {
@@ -76,8 +99,18 @@ export default function DiagnosisResultScreen() {
         </>
       )}
 
+      <Pressable
+        style={[styles.save, (!contract || saving) && styles.saveDisabled]}
+        onPress={handleSaveAndReturn}
+        disabled={!contract || saving}
+      >
+        {saving
+          ? <ActivityIndicator color="#fff" />
+          : <Text style={styles.saveText}>Save vehicle & return to dashboard</Text>}
+      </Pressable>
+
       <Pressable style={styles.reset} onPress={() => { reset(); router.replace("/"); }}>
-        <Text style={styles.resetText}>Start over</Text>
+        <Text style={styles.resetText}>Discard & start over</Text>
       </Pressable>
     </ScrollView>
   );
@@ -100,6 +133,9 @@ const styles = StyleSheet.create({
   partLine: { fontSize: 13, color: "#444", fontFamily: "monospace" },
   review: { fontSize: 12, color: "#8a5a00" },
   match: { fontSize: 12, color: "#4C8DFF", fontWeight: "600" },
-  reset: { marginTop: 28, padding: 14, borderWidth: 1, borderColor: "#ccc", borderRadius: 8, alignItems: "center" },
+  save: { marginTop: 28, padding: 15, borderRadius: 8, alignItems: "center", backgroundColor: "#111" },
+  saveDisabled: { backgroundColor: "#999" },
+  saveText: { color: "#fff", fontWeight: "700", fontSize: 16 },
+  reset: { marginTop: 12, padding: 14, borderWidth: 1, borderColor: "#ccc", borderRadius: 8, alignItems: "center" },
   resetText: { fontSize: 15, fontWeight: "600" },
 });
