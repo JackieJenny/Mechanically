@@ -64,6 +64,12 @@ storage.rules            Storage security rules (starter: any signed-in user)
    firebase deploy --only firestore:rules,storage:rules
    ```
 
+6. ``` 
+cd api
+$env:DATA_DIR="..\data"
+uvicorn app.main:app --port 8420
+    ```
+
 ## Data model
 
 - **Customer**: name, email, phone
