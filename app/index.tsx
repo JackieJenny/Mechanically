@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, StyleSheet, View } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
+import Animated, { FadeInDown } from "react-native-reanimated";
 import { useAuth } from "@/hooks/useAuth";
 import { getCarsForUser, deleteCar, updateCar } from "@/services/firestore.service";
 import { Car } from "@/types";
@@ -26,6 +27,7 @@ function formatDate(ms?: number) {
 
 export default function DashboardScreen() {
   const { user, initializing, isLoggedIn } = useAuth();
+  const { newCarId } = useLocalSearchParams<{ newCarId?: string }>();
   const [activeTab, setActiveTab] = useState("All");
   const [cars, setCars] = useState<Car[]>([]);
   const [loadingCars, setLoadingCars] = useState(true);
@@ -61,6 +63,14 @@ export default function DashboardScreen() {
   const t = setTimeout(() => loadCars(), 6000);   // just after the 5s flip
   return () => clearTimeout(t);
 }, [initializing, isLoggedIn, loadCars]);
+
+  // clear the "just added" marker shortly after landing, so navigating away
+  // and back doesn't replay the entrance animation
+  useEffect(() => {
+    if (!newCarId) return;
+    const t = setTimeout(() => router.setParams({ newCarId: undefined }), 500);
+    return () => clearTimeout(t);
+  }, [newCarId]);
 
   const filteredCars = useMemo(() => {
     if (activeTab === "All") return cars;
@@ -112,36 +122,44 @@ export default function DashboardScreen() {
           contentContainerStyle={styles.listContent}
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={<EmptyCard />}
-          renderItem={({ item: car }) => (
-            <VehicleCard
-  title={car.plateNumber || `${car.make} ${car.model}`}
-  subtitle={`${car.make} • ${car.model} • ${car.year}`}
-  status={car.status === "pending" ? "Pending" : car.status === "ordered" ? "Ordered" : "Ready"}
-  statusVariant={car.status === "pending" ? "pending" : "success"}
-  date={formatDate(car.updatedAt ?? car.createdAt)}
-  moreLabel={
-    car.status === "ordered" ? "View invoice"
-    : car.status === "pending" ? "Processing…"
-    : "View diagnosis"
-  }
-  onPressMore={() => {
-    if (car.status === "pending") {
-      Alert.alert("Still analysing", "We're identifying the damaged parts. This card will be ready shortly.");
-      return;
-    }
-    if (car.status === "ordered") {
-      router.push({ pathname: "/invoice", params: { carId: car.id, saved: "1" } });
-      return;
-    }
-    router.push({
-      pathname: "/diagnosis-flow",
-      params: { slug: "hyundai-iload-ezu765", plate: car.plateNumber ?? "", carId: car.id },
-    });
-  }}
-  onEdit={() => setEditingCar(car)}
-  onDelete={() => handleDelete(car.id)}
-/>
-          )}
+          renderItem={({ item: car }) => {
+            const card = (
+              <VehicleCard
+                title={car.plateNumber || `${car.make} ${car.model}`}
+                subtitle={`${car.make} • ${car.model} • ${car.year}`}
+                status={car.status === "pending" ? "Pending" : car.status === "ordered" ? "Ordered" : "Ready"}
+                statusVariant={car.status === "pending" ? "pending" : "success"}
+                date={formatDate(car.updatedAt ?? car.createdAt)}
+                moreLabel={
+                  car.status === "ordered" ? "View invoice"
+                  : car.status === "pending" ? "Processing…"
+                  : "View diagnosis"
+                }
+                onPressMore={() => {
+                  if (car.status === "pending") {
+                    Alert.alert("Still analysing", "We're identifying the damaged parts. This card will be ready shortly.");
+                    return;
+                  }
+                  if (car.status === "ordered") {
+                    router.push({ pathname: "/invoice", params: { carId: car.id, saved: "1" } });
+                    return;
+                  }
+                  router.push({
+                    pathname: "/diagnosis-flow",
+                    params: { slug: "hyundai-iload-ezu765", plate: car.plateNumber ?? "", carId: car.id },
+                  });
+                }}
+                onEdit={() => setEditingCar(car)}
+                onDelete={() => handleDelete(car.id)}
+              />
+            );
+
+            return car.id === newCarId ? (
+              <Animated.View entering={FadeInDown.duration(400)}>{card}</Animated.View>
+            ) : (
+              card
+            );
+          }}
         />
       </View>
 

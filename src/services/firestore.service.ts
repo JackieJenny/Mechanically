@@ -59,6 +59,25 @@ export const deleteCustomer = (id: string) => removeItem("customers", id);
 // Cars --------------------------------------------------------------------
 
 export const addCar = (data: Omit<Car, "id" | "createdAt">) => addItem("cars", data);
+export const createCarFromJob = async ({
+  plate,
+  contract,
+  createdBy,
+}: {
+  plate: string;
+  contract: any;
+  createdBy: string;
+}) => {
+  return addCar({
+    createdBy,
+    plateNumber: plate,
+    make: "Hyundai",
+    model: "iLoad",
+    year: 2021, // TODO: confirm actual year
+    status: "ready",
+    order: contract,
+  } as any);
+};
 export const getCar = (id: string) => getItem<Car>("cars", id);
 export const getCars = () => getAllItems<Car>("cars");
 export const getCarsForCustomer = async (customerId: string) => {
