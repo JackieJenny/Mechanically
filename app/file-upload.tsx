@@ -3,7 +3,13 @@
 // On selection we kick the analysis off in the BACKGROUND and move straight to
 // the plate page, so the (slow) API runs while the mechanic enters the plate.
 import { useEffect, useState } from "react";
-import { View, Text, StyleSheet, Pressable, ActivityIndicator } from "react-native";
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  ActivityIndicator,
+} from "react-native";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { Feather } from "@expo/vector-icons";
@@ -99,7 +105,10 @@ export default function FileUploadScreen() {
 
         <View style={styles.buttonGroup}>
           <Pressable
-            style={({ pressed }) => [styles.button, pressed && styles.pressedDim]}
+            style={({ pressed }) => [
+              styles.button,
+              pressed && styles.pressedDim,
+            ]}
             onPress={recordLive}
             disabled={busy}
           >
@@ -115,7 +124,10 @@ export default function FileUploadScreen() {
           </Pressable>
 
           <Pressable
-            style={({ pressed }) => [styles.buttonAlt, pressed && styles.pressedDim]}
+            style={({ pressed }) => [
+              styles.buttonAlt,
+              pressed && styles.pressedDim,
+            ]}
             onPress={pickFromRoll}
             disabled={busy}
           >
@@ -131,7 +143,9 @@ export default function FileUploadScreen() {
           </Pressable>
         </View>
 
-        {busy ? <ActivityIndicator style={styles.spinner} color={color.ink} /> : null}
+        {busy ? (
+          <ActivityIndicator style={styles.spinner} color={color.ink} />
+        ) : null}
       </View>
 
       <View style={styles.spacer} />
@@ -241,9 +255,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   buttonTextWrap: { flex: 1 },
-  buttonText: { fontSize: 17, fontWeight: "700", color: color.white, marginBottom: 2 },
+  buttonText: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: color.white,
+    marginBottom: 2,
+  },
   buttonSubtext: { fontSize: 13, color: "rgba(255,255,255,0.72)" },
-  buttonAltText: { fontSize: 17, fontWeight: "700", color: color.ink, marginBottom: 2 },
+  buttonAltText: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: color.ink,
+    marginBottom: 2,
+  },
   buttonAltSubtext: { fontSize: 13, color: color.slate },
 
   cornerTL: {
