@@ -15,6 +15,7 @@ import sys
 import urllib.request
 
 from verify import verify
+from zones import zone_for
 
 import os
 BASE = os.environ.get("DATASET_URL", "http://localhost:8420")
@@ -72,6 +73,7 @@ def build_contract(slug: str) -> dict:
 
         damaged_parts.append({
             "area": group.get("raw_part_name"),
+            "zone": zone_for(group.get("raw_part_name")),
             "damageReason": group.get("damage_reason"),
             "severity": group.get("severity"),
             "action": group.get("recommended_action"),
