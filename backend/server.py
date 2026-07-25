@@ -153,3 +153,30 @@ async def read_plate(image: UploadFile = File(...)) -> dict:
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)
+
+# ---- add to server.py: create-order endpoint -------------------------------
+# The mechanic confirms which part per area, and which areas to include, then
+# this builds the order/invoice. Reuses the existing analysis pipeline so the
+# backend stays the source of truth for OEM numbers.
+
+from pydantic import BaseModel
+from order import build_order
+
+
+class OrderLine(BaseModel):
+    area: str
+    partId: str
+
+
+class OrderRequest(BaseModel):
+    slug: str
+    lines: list[OrderLine]              # only the areas the mechanic chose to include
+    transcript: str | None = None      # so parts resolve the same as on the diagnosis screen
+    plate: str | None = None           # OCR'd / typed plate for the invoice header
+
+
+@app.post("/create-order")
+def create_order(req: OrderRequest) -> dict:
+    contract = _analyze(req.slug, req.transcript)   # same pipeline as /analyze
+    lines = [{"area": l.area, "partId": l.partId} for l in req.lines]
+    return build_order(contract, lines, plate=req.plate)
