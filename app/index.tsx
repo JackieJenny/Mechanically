@@ -33,8 +33,13 @@ export default function DashboardScreen() {
         This is your team's starting point. Wire up screens here for cars, parts,
         blueprints, and customers using the services in src/services.
       </Text>
-      <Pressable style={styles.button} onPress={() => logOut()}>
-        <Text style={styles.buttonText}>Log Out</Text>
+
+      <Pressable style={styles.button} onPress={() => router.push("/file-upload")}>
+        <Text style={styles.buttonText}>Continue to Upload</Text>
+      </Pressable>
+
+      <Pressable style={styles.secondaryButton} onPress={() => logOut()}>
+        <Text style={styles.secondaryButtonText}>Log Out</Text>
       </Pressable>
     </View>
   );
@@ -53,4 +58,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   buttonText: { color: "#fff", fontWeight: "600", fontSize: 16 },
+  secondaryButton: { padding: 14, alignItems: "center" },
+  secondaryButtonText: { color: "#111", fontSize: 14 },
 });
