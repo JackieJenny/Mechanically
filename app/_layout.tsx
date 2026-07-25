@@ -32,6 +32,7 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerTitleAlign: "center" }}>
         <Stack.Screen name="index" options={{ title: "Dashboard" }} />
         <Stack.Screen name="login" options={{ title: "Log In" }} />
+        <Stack.Screen name="signup" options={{ title: "Sign Up" }} />
       </Stack>
     </>
   );

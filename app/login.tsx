@@ -1,32 +1,26 @@
 import { useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, Alert } from "react-native";
-import { router } from "expo-router";
-import { logIn, signUp } from "@/services/auth.service";
+import { View, Text, TextInput, Pressable, StyleSheet, ActivityIndicator } from "react-native";
+import { Link, router } from "expo-router";
+import { logIn, getAuthErrorMessage } from "@/services/auth.service";
 
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleLogIn() {
+    setError(null);
+    if (!email || !password) {
+      setError("Enter your email and password.");
+      return;
+    }
     setLoading(true);
     try {
       await logIn(email, password);
       router.replace("/");
     } catch (err: any) {
-      Alert.alert("Log in failed", err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleSignUp() {
-    setLoading(true);
-    try {
-      await signUp(email, password);
-      router.replace("/");
-    } catch (err: any) {
-      Alert.alert("Sign up failed", err.message);
+      setError(getAuthErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -35,6 +29,13 @@ export default function LoginScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Log in</Text>
+
+      {error && (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>{error}</Text>
+        </View>
+      )}
+
       <TextInput
         style={styles.input}
         placeholder="Email"
@@ -42,6 +43,7 @@ export default function LoginScreen() {
         keyboardType="email-address"
         value={email}
         onChangeText={setEmail}
+        editable={!loading}
       />
       <TextInput
         style={styles.input}
@@ -49,13 +51,18 @@ export default function LoginScreen() {
         secureTextEntry
         value={password}
         onChangeText={setPassword}
+        editable={!loading}
       />
+
       <Pressable style={styles.button} onPress={handleLogIn} disabled={loading}>
-        <Text style={styles.buttonText}>{loading ? "..." : "Log In"}</Text>
+        {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Log In</Text>}
       </Pressable>
-      <Pressable style={styles.secondaryButton} onPress={handleSignUp} disabled={loading}>
-        <Text style={styles.secondaryButtonText}>Create account</Text>
-      </Pressable>
+
+      <Link href="/signup" asChild>
+        <Pressable style={styles.secondaryButton} disabled={loading}>
+          <Text style={styles.secondaryButtonText}>Create an account</Text>
+        </Pressable>
+      </Link>
     </View>
   );
 }
@@ -63,6 +70,13 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: "center", padding: 24, gap: 12 },
   title: { fontSize: 24, fontWeight: "600", marginBottom: 16, textAlign: "center" },
+  errorBanner: {
+    backgroundColor: "#fdecea",
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 4,
+  },
+  errorText: { color: "#b3261e", fontSize: 14 },
   input: {
     borderWidth: 1,
     borderColor: "#ccc",

@@ -9,7 +9,7 @@ export default function DashboardScreen() {
 
   useEffect(() => {
     if (!initializing && !isLoggedIn) {
-      router.replace("/login");
+      router.replace("/signup");
     }
   }, [initializing, isLoggedIn]);
 
