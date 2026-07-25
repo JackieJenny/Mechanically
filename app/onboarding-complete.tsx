@@ -5,14 +5,9 @@ export default function OnboardingCompleteScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>You're all set</Text>
-      <Text style={styles.subtitle}>
-        Wire up the dashboard redirect here.
-      </Text>
+      <Text style={styles.subtitle}>Wire up the dashboard redirect here.</Text>
 
-      <Pressable
-        style={styles.button}
-        onPress={() => router.replace("/")}
-      >
+      <Pressable style={styles.button} onPress={() => router.replace("/")}>
         <Text style={styles.buttonText}>Go to Dashboard</Text>
       </Pressable>
     </View>
