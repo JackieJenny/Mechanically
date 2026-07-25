@@ -35,6 +35,8 @@ storage.rules            Storage security rules (starter: any signed-in user)
 1. **Install dependencies**
    ```
    npm install
+
+   pip install fastapi "uvicorn[standard]" "pydantic>=2" imageio-ffmpeg soundfile numpy openai-whisper
    ```
 
 2. **Create a Firebase project** at https://console.firebase.google.com
