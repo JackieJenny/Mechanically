@@ -121,9 +121,13 @@ storage.rules            Storage security rules (starter: any signed-in user)
    ```
 
    **Terminal 2 — our backend** (from `backend/`):
+
+  (PLEASE REPLACE WITH YOUR IP)
    ```powershell
    cd backend
-   uvicorn server:app --host 0.0.0.0 --port 8000 --reload
+    export PUBLIC_DATASET_URL="http://172.20.10.4:8420"
+    export DATASET_URL="http://localhost:8420"
+    uvicorn server:app --host 0.0.0.0 --port 8000 --reload
    ```
    Wait for `[startup] OCR warmup complete` before testing — this loads the
    EasyOCR models once (~1-2 min) so the first real plate scan isn't slow.

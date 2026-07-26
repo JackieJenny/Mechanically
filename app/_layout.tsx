@@ -33,8 +33,9 @@ export default function RootLayout() {
         <Stack.Screen name="file-upload" options={{ title: "Upload Video" }} />
         <Stack.Screen name="customer-detail" options={{ title: "Customer Detail" }} />
 
-        {/* Diagnosis flow: diagnosis-flow -> invoice (back arrow steps through it) */}
+        {/* Diagnosis flow: diagnosis-flow -> supplier-select -> invoice */}
         <Stack.Screen name="diagnosis-flow" options={{ title: "Diagnosis" }} />
+        <Stack.Screen name="supplier-select" options={{ title: "Suppliers" }} />
         <Stack.Screen name="invoice" options={{ title: "Invoice" }} />
 
         {/* Superseded proof screen; leave a back arrow if it's ever opened */}

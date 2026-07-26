@@ -32,8 +32,9 @@ import os
 import tempfile
 import time
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
@@ -41,6 +42,12 @@ from pipeline import build_contract, get
 from rank import rank
 
 app = FastAPI(title="Partly demo backend")
+
+# Purchase-order PDFs are written here and served at /purchase-orders/<file>.pdf
+# so the app (and the customer) can open them. PO_DIR overrides the location.
+_PO_DIR = os.environ.get("PO_DIR") or os.path.join(os.getcwd(), "generated_pos")
+os.makedirs(_PO_DIR, exist_ok=True)
+app.mount("/purchase-orders", StaticFiles(directory=_PO_DIR), name="purchase-orders")
 
 # DEMO PACING: transcription is now served from a cache (see audio.py) so it
 # returns almost instantly, which looks jarring next to the ~8s plate scan
@@ -166,6 +173,7 @@ from order import build_order
 class OrderLine(BaseModel):
     area: str
     partId: str
+    supplierId: str | None = None       # supplier the mechanic picked (optional)
 
 
 class OrderRequest(BaseModel):
@@ -173,10 +181,63 @@ class OrderRequest(BaseModel):
     lines: list[OrderLine]              # only the areas the mechanic chose to include
     transcript: str | None = None      # so parts resolve the same as on the diagnosis screen
     plate: str | None = None           # OCR'd / typed plate for the invoice header
+    business: dict | None = None       # workshop "from" block from the app
 
 
 @app.post("/create-order")
 def create_order(req: OrderRequest) -> dict:
     contract = _analyze(req.slug, req.transcript)   # same pipeline as /analyze
-    lines = [{"area": l.area, "partId": l.partId} for l in req.lines]
-    return build_order(contract, lines, plate=req.plate)
+    lines = [{"area": l.area, "partId": l.partId, "supplierId": l.supplierId} for l in req.lines]
+    return build_order(contract, lines, plate=req.plate, business=req.business)
+
+
+class SupplierOptionsRequest(BaseModel):
+    slug: str
+    lines: list[OrderLine]
+    transcript: str | None = None
+
+
+@app.post("/supplier-options")
+def supplier_options(req: SupplierOptionsRequest) -> dict:
+    """Per confirmed line, return the part + its supplier options (price / stock /
+    ETA / real order link) so the mechanic can choose a supplier per part."""
+    from suppliers import options_for
+    contract = _analyze(req.slug, req.transcript)
+    by_area = {p["area"]: p for p in contract.get("damagedParts", [])}
+    out = []
+    for l in req.lines:
+        part = by_area.get(l.area)
+        if not part:
+            continue
+        cand = next((c for c in part.get("candidates", []) if c["partId"] == l.partId), None)
+        if not cand:
+            continue
+        oem = cand.get("oemNumber")
+        out.append({
+            "area": l.area,
+            "partId": l.partId,
+            "displayName": cand.get("displayName") or cand.get("partName"),
+            "oemNumber": oem,
+            "options": options_for(oem, l.area),
+        })
+    return {"lines": out}
+
+
+@app.post("/place-order")
+def place_order_endpoint(req: OrderRequest, request: Request) -> dict:
+    """The real 'Place order' action: rebuild the order with the chosen suppliers,
+    split it by supplier, generate a purchase-order PDF per supplier, save each so
+    it can be viewed in-app, and email each supplier their PO (best-effort). Returns
+    the built order plus a summary of the POs raised (incl. a pdfUrl each)."""
+    from purchase_order import place_order
+    contract = _analyze(req.slug, req.transcript)
+    lines = [{"area": l.area, "partId": l.partId, "supplierId": l.supplierId} for l in req.lines]
+    order = build_order(contract, lines, plate=req.plate, business=req.business)
+    # Public base for the PO links. Prefer the host the phone actually connected on
+    # (so it "just works" on any network with no env var to set); allow an env
+    # override if you ever need to force a specific address.
+    scheme = request.url.scheme
+    host = request.headers.get("host") or request.url.netloc  # e.g. 172.20.10.4:8000
+    public_base = os.environ.get("PO_PUBLIC_BASE") or f"{scheme}://{host}"
+    result = place_order(order, out_dir=_PO_DIR, public_base=public_base)
+    return {"order": order, **result}

@@ -91,7 +91,7 @@ export default function DiagnosisFlowScreen() {
       .filter(([, v]) => v.include && v.partId)
       .map(([area, v]) => ({ area, partId: v.partId }));
     router.push({
-      pathname: "/invoice",
+      pathname: "/supplier-select",
       params: { slug, plate, transcript, carId, lines: JSON.stringify(lines) },
     });
   }
@@ -224,7 +224,7 @@ export default function DiagnosisFlowScreen() {
         <Pressable style={[styles.primary, selectedCount === 0 && styles.primaryDisabled]}
           onPress={goToInvoice} disabled={busy || selectedCount === 0}>
           <Text style={styles.primaryText}>
-            {selectedCount === 0 ? "Select at least one part" : `Send ${selectedCount} invoice${selectedCount === 1 ? "" : "s"}`}
+            {selectedCount === 0 ? "Select at least one part" : `Choose suppliers for ${selectedCount} part${selectedCount === 1 ? "" : "s"}`}
           </Text>
         </Pressable>
       )}
