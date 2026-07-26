@@ -9,11 +9,10 @@ import { Car } from "@/types";
 import DashboardHeader from "../components/DashboardHeader";
 import EditCardModal from "../components/EditCardModal";
 import EmptyCard from "../components/EmptyCard";
-import FilterTabs from "../components/FilterTabs";
+import SearchFilterBar, { FilterOption } from "../components/SearchFilterBar";
+import { SortOption } from "../components/SortSheet";
 import FloatingActionButton from "../components/FloatingActionButton";
 import VehicleCard from "../components/VehicleCard";
-
-const tabOptions = ["All", "Ready", "Pending"];
 
 function formatDate(ms?: number) {
   if (!ms) return "";
@@ -28,7 +27,11 @@ function formatDate(ms?: number) {
 export default function DashboardScreen() {
   const { user, initializing, isLoggedIn } = useAuth();
   const { newCarId } = useLocalSearchParams<{ newCarId?: string }>();
-  const [activeTab, setActiveTab] = useState("All");
+
+  const [search, setSearch] = useState("");
+  const [activeFilter, setActiveFilter] = useState<FilterOption>("All");
+  const [sort, setSort] = useState<SortOption>("recent");
+
   const [cars, setCars] = useState<Car[]>([]);
   const [loadingCars, setLoadingCars] = useState(true);
   const [editingCar, setEditingCar] = useState<Car | null>(null);
@@ -59,10 +62,10 @@ export default function DashboardScreen() {
   }, [initializing, isLoggedIn]);
 
   useEffect(() => {
-  if (initializing || !isLoggedIn) return;
-  const t = setTimeout(() => loadCars(), 6000);   // just after the 5s flip
-  return () => clearTimeout(t);
-}, [initializing, isLoggedIn, loadCars]);
+    if (initializing || !isLoggedIn) return;
+    const t = setTimeout(() => loadCars(), 6000); // just after the 5s flip
+    return () => clearTimeout(t);
+  }, [initializing, isLoggedIn, loadCars]);
 
   // clear the "just added" marker shortly after landing, so navigating away
   // and back doesn't replay the entrance animation
@@ -73,10 +76,42 @@ export default function DashboardScreen() {
   }, [newCarId]);
 
   const filteredCars = useMemo(() => {
-    if (activeTab === "All") return cars;
-    const wanted = activeTab === "Ready" ? "ready" : "pending";
-    return cars.filter((car) => car.status === wanted);
-  }, [activeTab, cars]);
+    let result = cars;
+
+    if (activeFilter !== "All") {
+      result = result.filter((car) => car.status === activeFilter.toLowerCase());
+    }
+
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      result = result.filter(
+        (car) =>
+          car.plateNumber?.toLowerCase().includes(q) ||
+          car.make?.toLowerCase().includes(q) ||
+          car.model?.toLowerCase().includes(q),
+      );
+    }
+
+    const sorted = [...result];
+    switch (sort) {
+      case "recent":
+        sorted.sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt));
+        break;
+      case "oldest":
+        sorted.sort((a, b) => (a.updatedAt ?? a.createdAt) - (b.updatedAt ?? b.createdAt));
+        break;
+      case "status":
+        sorted.sort((a, b) => (a.status ?? "").localeCompare(b.status ?? ""));
+        break;
+      case "plate":
+        sorted.sort((a, b) => (a.plateNumber ?? "").localeCompare(b.plateNumber ?? ""));
+        break;
+      case "make":
+        sorted.sort((a, b) => (a.make ?? "").localeCompare(b.make ?? ""));
+        break;
+    }
+    return sorted;
+  }, [activeFilter, search, sort, cars]);
 
   const handleDelete = (id: string) => {
     Alert.alert("Delete vehicle?", "This can't be undone.", [
@@ -114,7 +149,15 @@ export default function DashboardScreen() {
           userName={user?.displayName || user?.email?.split("@")[0] || "there"}
           onLogout={handleLogout}
         />
-        <FilterTabs options={tabOptions} selected={activeTab} onSelect={setActiveTab} />
+
+        <SearchFilterBar
+          search={search}
+          onSearchChange={setSearch}
+          activeFilter={activeFilter}
+          onFilterChange={setActiveFilter}
+          sort={sort}
+          onSortChange={setSort}
+        />
 
         <FlatList
           data={filteredCars}
@@ -198,5 +241,5 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#E4E1EC" },
   content: { flex: 1, paddingHorizontal: 20, paddingTop: 24, paddingBottom: 96 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#E4E1EC" },
-  listContent: { paddingBottom: 20 },
+  listContent: { paddingTop: 16, paddingBottom: 20 },
 });
