@@ -123,13 +123,10 @@ export default function CustomerDetailScreen() {
 
   return (
     <View style={styles.screen}>
-      {/* Top bar, matching the "Upload Blueprint" header treatment */}
-
       <ScrollView
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.eyebrow}>STEP 2 · PLATE SCAN</Text>
         <Text style={styles.title}>Log the{"\n"}number plate</Text>
         <Text style={styles.subtitle}>
           Scan the number plate or type it in while we process the damage
@@ -223,56 +220,7 @@ export default function CustomerDetailScreen() {
           </Text>
         </Pressable>
         {saveError ? <Text style={styles.err}>{saveError}</Text> : null}
-
-        {/* Step tracker, matching the blueprint upload page */}
-        <View style={styles.stepTracker}>
-          <StepDot label="Upload" index={1} state="done" />
-          <View style={[styles.stepLine, styles.stepLineDone]} />
-          <StepDot label="Plate Scan" index={2} state="active" />
-          <View style={styles.stepLine} />
-          <StepDot label="Save to Dashboard" index={3} state="upcoming" />
-        </View>
       </ScrollView>
-    </View>
-  );
-}
-
-function StepDot({
-  label,
-  index,
-  state,
-}: {
-  label: string;
-  index: number;
-  state: "done" | "active" | "upcoming";
-}) {
-  return (
-    <View style={styles.stepItem}>
-      <View
-        style={[
-          styles.stepCircle,
-          state === "active" && styles.stepCircleActive,
-          state === "done" && styles.stepCircleDone,
-        ]}
-      >
-        {state === "done" ? (
-          <Ionicons name="checkmark" size={16} color="#fff" />
-        ) : (
-          <Text
-            style={[
-              styles.stepNumber,
-              state === "active" && styles.stepNumberActive,
-            ]}
-          >
-            {index}
-          </Text>
-        )}
-      </View>
-      <Text
-        style={[styles.stepLabel, state === "active" && styles.stepLabelActive]}
-      >
-        {label}
-      </Text>
     </View>
   );
 }
@@ -285,35 +233,17 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: BG },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
 
-  header: {
-    backgroundColor: "#fff",
-    paddingTop: 56,
-    paddingBottom: 16,
-    alignItems: "center",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#e4e4e4",
-  },
-  headerTitle: { fontSize: 17, fontWeight: "700", color: INK },
+  container: { padding: 24, paddingTop: 60, paddingBottom: 48 },
 
-  container: { padding: 24, paddingBottom: 48 },
-
-  eyebrow: {
-    fontSize: 12,
-    fontWeight: "800",
-    letterSpacing: 1.5,
-    color: PURPLE,
-    marginBottom: 10,
-    textTransform: "uppercase",
-  },
   title: {
-    fontSize: 38,
-    lineHeight: 42,
+    fontSize: 34,
+    lineHeight: 38,
     fontWeight: "800",
     letterSpacing: -0.5,
     color: INK,
-    marginBottom: 14,
+    marginBottom: 12,
   },
-  subtitle: { fontSize: 15, color: "#555", lineHeight: 22, marginBottom: 24 },
+  subtitle: { fontSize: 15, color: "#555", lineHeight: 22, marginBottom: 22 },
 
   primaryCard: {
     backgroundColor: INK,
@@ -411,47 +341,4 @@ const styles = StyleSheet.create({
   },
   continueDisabled: { backgroundColor: "#c7c4f5" },
   continueText: { color: "#fff", fontWeight: "800", fontSize: 16 },
-
-  stepTracker: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    justifyContent: "center",
-    marginTop: 40,
-  },
-  stepItem: { alignItems: "center", width: 92 },
-  stepCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1.5,
-    borderColor: "#c9c9c9",
-    backgroundColor: "#fff",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 6,
-  },
-  stepCircleActive: {
-    backgroundColor: PURPLE,
-    borderColor: PURPLE,
-  },
-  stepCircleDone: {
-    backgroundColor: "#2a9d5c",
-    borderColor: "#2a9d5c",
-  },
-  stepNumber: { fontSize: 14, fontWeight: "700", color: "#999" },
-  stepNumberActive: { color: "#fff" },
-  stepLabel: {
-    fontSize: 12,
-    color: "#999",
-    fontWeight: "600",
-    textAlign: "center",
-  },
-  stepLabelActive: { color: INK, fontWeight: "800" },
-  stepLine: {
-    width: 28,
-    height: 1.5,
-    backgroundColor: "#d8d8d8",
-    marginTop: 17,
-  },
-  stepLineDone: { backgroundColor: "#2a9d5c" },
 });
