@@ -10,7 +10,7 @@
 //
 // Honesty: prices are estimated ranges, availability is a live-lookup state.
 import { useEffect, useState } from "react";
-import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator } from "react-native";
+import { View, Text, ScrollView, Pressable, StyleSheet, ActivityIndicator, Linking } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "@/hooks/useAuth";
 import { BACKEND } from "@/config/api";
@@ -35,6 +35,7 @@ export default function InvoiceScreen() {
   const [err, setErr] = useState("");
   const [placed, setPlaced] = useState(savedMode);   // saved orders are already placed
   const [saving, setSaving] = useState(false);
+  const [poResult, setPoResult] = useState<any>(null);   // purchase orders raised
 
   useEffect(() => { if (!initializing && !isLoggedIn) router.replace("/login"); }, [initializing, isLoggedIn]);
   useEffect(() => { if (!initializing) load(); }, [initializing]);
@@ -47,10 +48,21 @@ export default function InvoiceScreen() {
       const wp = await getWorkshopProfile().catch(() => null);
       setProfile(wp);
 
-      // SAVED MODE: read the stored order off the car, don't rebuild.
+      // SAVED MODE: read the stored order (and raised POs) off the car.
       if (savedMode && carId) {
         const car: any = await getCar(carId);
-        if (car?.order) { setOrder(car.order); setPlaced(true); return; }
+        if (car?.order) {
+          setOrder(car.order);
+          if (car.purchaseOrders?.length) {
+            setPoResult({
+              purchaseOrders: car.purchaseOrders,
+              poCount: car.purchaseOrders.length,
+              emailConfigured: false,
+            });
+          }
+          setPlaced(true);
+          return;
+        }
         // fall through to rebuild if somehow no saved order
       }
 
@@ -71,21 +83,44 @@ export default function InvoiceScreen() {
     } finally { setBusy(false); }
   }
 
-  // Place the order: persist it onto the car so it's re-viewable + shows "ordered".
+  // Place the order: raise POs, persist order + POs onto the car so it's
+  // re-viewable (and the POs survive reopening the ordered job).
   async function placeOrder() {
     setSaving(true);
     try {
-      if (carId && order) {
-        await updateCar(carId, { status: "ordered", order } as any);
+      const res = await fetch(`${BACKEND}/place-order`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug, transcript, plate, lines,
+          business: {
+            name: profile?.businessName || user?.displayName || user?.email?.split("@")[0],
+            email: user?.email, gstNumber: profile?.gstNumber, phone: profile?.phoneNumber, address: profile?.address,
+          },
+        }),
+      });
+      const data = await res.json();
+      setPoResult(data);
+      // persist the order AND the raised POs so reopening shows them again
+      if (carId) {
+        await updateCar(carId, {
+          status: "ordered",
+          order: data.order || order,
+          purchaseOrders: data.purchaseOrders || [],
+        } as any);
       }
       setPlaced(true);
-    } catch {
-      // even if the save fails, show placed for the demo; log silently
-      setPlaced(true);
+    } catch (e: any) {
+      // surface the failure instead of hiding it — otherwise POs silently vanish
+      setErr("Couldn't place the order: " + (e?.message || e));
     } finally { setSaving(false); }
   }
 
-  const est = (lo: number, hi: number) => `$${Number(lo).toFixed(0)}–${Number(hi).toFixed(0)}`;
+  const est = (v: number) => `$${Number(v || 0).toFixed(0)}`;
+
+  async function openSupplier(url?: string | null) {
+    if (!url) return;
+    try { await Linking.openURL(url); } catch { /* ignore browser hiccup */ }
+  }
 
   if (initializing) return <View style={styles.center}><ActivityIndicator color="#5B4FE5" /></View>;
   if (!isLoggedIn) return null;
@@ -106,9 +141,35 @@ export default function InvoiceScreen() {
       {placed && (
         <View style={styles.successBanner}>
           <Text style={styles.successTitle}>✓ Order {savedMode ? "on record" : "placed"}</Text>
-          <Text style={styles.successSub}>
-            {savedMode ? "Viewing a saved order." : "Sent for supplier confirmation."}
-          </Text>
+          {poResult?.purchaseOrders?.length ? (
+            <>
+              <Text style={styles.successSub}>
+                {poResult.poCount} purchase order{poResult.poCount === 1 ? "" : "s"} raised
+                {poResult.emailConfigured ? " and sent to suppliers." : "."}
+              </Text>
+              {poResult.purchaseOrders.map((po: any) => (
+                <Pressable
+                  key={po.poNumber}
+                  onPress={() => openSupplier(po.pdfUrl)}
+                  disabled={!po.pdfUrl}
+                  style={styles.poRow}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.poNum}>{po.poNumber}</Text>
+                    <Text style={styles.poMeta}>
+                      {po.supplier} · {po.itemCount} part{po.itemCount === 1 ? "" : "s"} · ${Number(po.estTotal || 0).toFixed(0)}
+                      {po.emailSent ? " · emailed ✓" : ""}
+                    </Text>
+                  </View>
+                  {po.pdfUrl ? <Text style={styles.poView}>View PDF ›</Text> : <Text style={styles.poNoView}>saved</Text>}
+                </Pressable>
+              ))}
+            </>
+          ) : (
+            <Text style={styles.successSub}>
+              {savedMode ? "Viewing a saved order." : "Sent for supplier confirmation."}
+            </Text>
+          )}
         </View>
       )}
 
@@ -135,15 +196,22 @@ export default function InvoiceScreen() {
           <View style={{ flex: 1 }}>
             <Text style={styles.partName}>{i.displayName}</Text>
             <Text style={styles.oemLabel}>Genuine OEM · ref <Text style={styles.oemNum}>{i.oemNumber}</Text></Text>
-            {i.availability === "checking" ? (
-              <Text style={styles.avail}>Checking availability{i.supplier ? ` · ${i.supplier} · ~${i.etaDays}d` : ""}</Text>
+            {i.supplier ? (
+              <Text style={styles.avail}>
+                {i.supplier}{i.inStock === false ? " · low stock" : " · in stock"}{i.etaDays ? ` · ~${i.etaDays}d` : ""}
+              </Text>
             ) : (
-              <Text style={styles.availOut}>Availability to confirm</Text>
+              <Text style={styles.availOut}>Supplier to confirm</Text>
             )}
+            {i.orderUrl ? (
+              <Pressable onPress={() => openSupplier(i.orderUrl)} hitSlop={6} style={styles.linkRow}>
+                <Text style={styles.link}>Order from {i.supplier} ›</Text>
+              </Pressable>
+            ) : null}
             {i.needsReview ? <Text style={styles.badge}>confirmed from review: {(i.reviewReasons || []).join(", ")}</Text> : null}
           </View>
           <View style={styles.priceCol}>
-            <Text style={styles.estPrice}>{est(i.estLow, i.estHigh)}</Text>
+            <Text style={styles.estPrice}>{est(i.estPrice)}</Text>
             <Text style={styles.estTag}>est.</Text>
           </View>
         </View>
@@ -152,7 +220,7 @@ export default function InvoiceScreen() {
       <View style={styles.totals}>
         <View style={styles.totalRow}>
           <Text style={styles.totalLabel}>Estimated total</Text>
-          <Text style={styles.totalVal}>{est(order?.estTotalLow || 0, order?.estTotalHigh || 0)}</Text>
+          <Text style={styles.totalVal}>{est(order?.estTotal || 0)}</Text>
         </View>
         {order?.readyEtaDays != null && (
           <Text style={styles.ready}>Parts arrive within ~{order.readyEtaDays} day(s) once confirmed</Text>
@@ -185,6 +253,11 @@ const styles = StyleSheet.create({
   successBanner: { backgroundColor: "#e9f7ef", borderRadius: 12, padding: 16, gap: 2 },
   successTitle: { color: "#1c7a44", fontWeight: "800", fontSize: 17 },
   successSub: { color: "#1c7a44", fontSize: 13 },
+  poRow: { flexDirection: "row", alignItems: "center", backgroundColor: "#ffffff", borderRadius: 8, padding: 10, marginTop: 8 },
+  poNum: { fontSize: 13, fontWeight: "800", color: "#111", fontFamily: "monospace" },
+  poMeta: { fontSize: 12, color: "#555", marginTop: 2 },
+  poView: { fontSize: 13, color: "#5B4FE5", fontWeight: "700", marginLeft: 8 },
+  poNoView: { fontSize: 12, color: "#999", marginLeft: 8 },
 
   metaBlock: { marginTop: 16 },
   metaLabel: { fontSize: 11, color: "#999", textTransform: "uppercase", letterSpacing: 0.5, fontWeight: "700" },
@@ -198,6 +271,8 @@ const styles = StyleSheet.create({
   oemNum: { fontFamily: "monospace", color: "#555" },
   avail: { fontSize: 12.5, color: "#2a7", fontWeight: "600", marginTop: 4 },
   availOut: { fontSize: 12.5, color: "#8a5a00", fontWeight: "600", marginTop: 4 },
+  linkRow: { marginTop: 5 },
+  link: { fontSize: 13, color: P, fontWeight: "700" },
   badge: { fontSize: 11, color: "#8a5a00", marginTop: 4 },
   priceCol: { alignItems: "flex-end", marginLeft: 10 },
   estPrice: { fontSize: 15, fontWeight: "700" },

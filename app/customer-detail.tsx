@@ -23,6 +23,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useJob } from "@/context/JobContext";
 import { BACKEND } from "@/config/api"; // shared HOST/IP — edit src/config/api.ts, not here
 import { createCarFromJob } from "@/services/firestore.service";
+import StepProgress from "../components/StepProgress";
 
 export default function CustomerDetailScreen() {
   const { initializing, isLoggedIn, user } = useAuth();
@@ -32,6 +33,8 @@ export default function CustomerDetailScreen() {
   const [ocrNote, setOcrNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  // this is the "Plate Scan" step in the Upload -> Plate Scan -> Save flow
+  const currentStep = 1;
 
   useEffect(() => {
     if (!initializing && !isLoggedIn) router.replace("/login");
@@ -96,7 +99,7 @@ export default function CustomerDetailScreen() {
   }
 
   async function handleSave() {
-    if (!ready || !user) return;
+    if (!user) return;
     setSaving(true);
     setSaveError("");
     try {
@@ -133,6 +136,13 @@ export default function CustomerDetailScreen() {
       extraScrollHeight={40}
       keyboardOpeningTime={0}
     >
+      <View style={styles.progressWrap}>
+        <StepProgress
+          steps={["Upload", "Plate Scan", "Save to Dashboard"]}
+          currentStep={currentStep}
+        />
+      </View>
+
       <Text style={styles.title}>Log the{"\n"}number plate</Text>
       <Text style={styles.subtitle}>
         Scan the number plate or type it in while we process the damage
@@ -195,34 +205,24 @@ export default function CustomerDetailScreen() {
       {ocrNote ? <Text style={styles.note}>{ocrNote}</Text> : null}
 
       {/* background analysis status */}
+      {/* background analysis status — always shown as in-progress; Save is never blocked on it */}
       <View style={styles.statusBox}>
-        {analyzing && (
-          <View style={styles.scanRow}>
-            <ActivityIndicator />
-            <Text style={styles.note}>Analysing damage footage…</Text>
-          </View>
-        )}
-        {ready && (
-          <View style={styles.scanRow}>
-            <Ionicons name="checkmark-circle" size={18} color="#2a9d5c" />
-            <Text style={styles.ready}>Analysis complete</Text>
-          </View>
-        )}
+        <View style={styles.scanRow}>
+          <ActivityIndicator />
+          <Text style={styles.note}>Analysing damage footage…</Text>
+        </View>
         {analyzeError && (
           <Text style={styles.err}>Analysis failed: {analyzeError}</Text>
         )}
       </View>
 
       <Pressable
-        style={[
-          styles.continue,
-          (!ready || saving) && styles.continueDisabled,
-        ]}
+        style={[styles.continue, saving && styles.continueDisabled]}
         onPress={handleSave}
-        disabled={!ready || saving}
-      >
+        disabled={saving}
+      > 
         <Text style={styles.continueText}>
-          {saving ? "Saving…" : ready ? "Save" : "Waiting for analysis…"}
+          {saving ? "Saving…" : "Save"}
         </Text>
       </Pressable>
       {saveError ? <Text style={styles.err}>{saveError}</Text> : null}
@@ -238,7 +238,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: BG },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
 
-  container: { padding: 24, paddingTop: 60, paddingBottom: 48 },
+  container: { padding: 24, paddingTop: 20, paddingBottom: 48 },
+
+  progressWrap: { marginBottom: 28 },
 
   title: {
     fontSize: 34,
