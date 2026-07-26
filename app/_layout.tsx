@@ -7,15 +7,38 @@ export default function RootLayout() {
     <JobProvider>
       <StatusBar style="auto" />
       <Stack screenOptions={{ headerTitleAlign: "center" }}>
-        <Stack.Screen name="index" options={{ title: "Dashboard" }} />
-        <Stack.Screen name="login" options={{ title: "Log In" }} />
-        <Stack.Screen name="signup" options={{ title: "Sign Up" }} />
-        <Stack.Screen name="onboarding" options={{ title: "Onboarding" }} />
-        <Stack.Screen name="file-upload" options={{ title: "Upload Blueprint" }} />
+        {/* Home + auth/setup: no back arrow, no swipe-back (these are reached via replace) */}
+        <Stack.Screen
+          name="index"
+          options={{ title: "Dashboard", headerBackVisible: false, gestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="login"
+          options={{ title: "Log In", headerBackVisible: false, gestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="signup"
+          options={{ title: "Sign Up", headerBackVisible: false, gestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="onboarding"
+          options={{ title: "Onboarding", headerBackVisible: false, gestureEnabled: false }}
+        />
+        <Stack.Screen
+          name="onboarding-complete"
+          options={{ title: "Onboarding", headerBackVisible: false, gestureEnabled: false }}
+        />
+
+        {/* Capture flow: file-upload -> customer-detail (back arrow steps through it) */}
+        <Stack.Screen name="file-upload" options={{ title: "Upload Video" }} />
         <Stack.Screen name="customer-detail" options={{ title: "Customer Detail" }} />
-        <Stack.Screen name="diagnosis-result" options={{ title: "Diagnosis Result" }} />
+
+        {/* Diagnosis flow: diagnosis-flow -> invoice (back arrow steps through it) */}
         <Stack.Screen name="diagnosis-flow" options={{ title: "Diagnosis" }} />
         <Stack.Screen name="invoice" options={{ title: "Invoice" }} />
+
+        {/* Superseded proof screen; leave a back arrow if it's ever opened */}
+        <Stack.Screen name="diagnosis-result" options={{ title: "Diagnosis Result" }} />
       </Stack>
     </JobProvider>
   );
