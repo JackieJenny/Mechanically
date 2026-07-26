@@ -95,6 +95,13 @@ export default function FileUploadScreen() {
         ))}
       </View>
 
+      <View style={styles.progressWrap}>
+        <StepProgress
+          steps={["Upload", "Plate Scan", "Save to Dashboard"]}
+          currentStep={currentStep}
+        />
+      </View>
+
       <View style={styles.content}>
         <Text style={styles.title}>Capture the{"\n"}damage</Text>
         <Text style={styles.subtitle}>
@@ -134,7 +141,7 @@ export default function FileUploadScreen() {
               <Feather name="image" size={22} color={color.ink} />
             </View>
             <View style={styles.buttonTextWrap}>
-              <Text style={styles.buttonAltText}>Upload Photo</Text>
+              <Text style={styles.buttonAltText}>Upload Video</Text>
               <Text style={styles.buttonAltSubtext}>
                 Choose an existing clip from your camera roll
               </Text>
@@ -148,13 +155,6 @@ export default function FileUploadScreen() {
       </View>
 
       <View style={styles.spacer} />
-
-      <View style={styles.progressWrap}>
-        <StepProgress
-          steps={["Upload", "Plate Scan", "Save to Dashboard"]}
-          currentStep={currentStep}
-        />
-      </View>
     </View>
   );
 }
@@ -188,7 +188,9 @@ const styles = StyleSheet.create({
     height: 1,
   },
 
-  content: { paddingTop: 28 },
+  progressWrap: { marginBottom: 12 },
+
+  content: { paddingTop: 16 },
   eyebrow: {
     fontSize: 12,
     fontWeight: "700",
@@ -290,5 +292,4 @@ const styles = StyleSheet.create({
 
   spinner: { marginTop: 16, alignSelf: "center" },
   spacer: { flex: 0.5, minHeight: 20 },
-  progressWrap: { paddingBottom: 8, paddingTop: 12 },
 });
