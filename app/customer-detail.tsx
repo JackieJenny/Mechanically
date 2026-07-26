@@ -73,11 +73,13 @@ export default function CustomerDetailScreen() {
     if (!perm.granted) return;
     const res = await ImagePicker.launchCameraAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      // 1 = max quality = a modern phone photo can be 5-12MB, which is slow
-      // to upload over a hotspot and was compounding with the server-side
-      // event-loop blocking issue. 0.5 keeps plates plenty legible for OCR
-      // while cutting upload size (and time) substantially.
-      quality: 0.5,
+      // Native crop screen: the user drags to frame just the plate. Handing OCR
+      // a tight crop of only the plate is the single biggest accuracy win, and
+      // the small image also reads fast. Quality up (0.85) since we're cropping
+      // tight now, not shipping a whole full-frame photo — legibility matters
+      // more than upload size for a plate.
+      allowsEditing: true,
+      quality: 0.85,
     });
     if (!res.canceled) runOcr(res.assets[0].uri);
   }
@@ -87,7 +89,8 @@ export default function CustomerDetailScreen() {
     if (!perm.granted) return;
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.5,
+      allowsEditing: true, // same native crop-to-plate step as Take Photo
+      quality: 0.85,
     });
     if (!res.canceled) runOcr(res.assets[0].uri);
   }

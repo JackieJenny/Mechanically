@@ -57,7 +57,7 @@ storage.rules            Storage security rules (starter: any signed-in user)
    Open **PowerShell** in the project root:
    ```powershell
    npm install
-   npx expo install expo-image-picker expo-asset expo-image-manipulator
+   npx expo install expo-image-picker expo-asset expo-image-manipulator 
 
    pip install fastapi "uvicorn[standard]" "pydantic>=2" imageio-ffmpeg soundfile numpy openai-whisper --break-system-packages
    pip install easyocr pillow --break-system-packages
