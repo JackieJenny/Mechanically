@@ -1,31 +1,27 @@
 """
 Number plate photo -> plate text. Backend OCR, mirrors audio.py's pattern:
-heavy model loaded once and reused. EasyOCR (torch-based) — no system binaries.
+heavy model loaded once and reused. EasyOCR (torch-based) — no system binaries,
+pip-installable, reuses the torch stack Whisper already pulls in.
 
-    pip install easyocr pillow --break-system-packages
+    pip install easyocr "numpy<2" --break-system-packages
 
 extract_plate(image_path) -> {"plate": str | None, "confidence": float, "candidates": [...]}
-warmup() -> load the models once at startup so the first real request is fast.
+warmup() -> load the model once at startup so the first real request is fast.
 
-SPEED TEST CHANGES (vs previous version):
-- _MAX_W dropped from 1000 -> 700. Plate text is large/high-contrast, so this
-  should have minimal accuracy impact while cutting detection cost (detection
-  scales with pixel count). If plates stop reading reliably, bump this back up
-  a bit (try 800) rather than reverting all the way to 1000.
-- readtext() now passes allowlist=<alphanumerics>, which constrains the
-  recognition stage to plate-relevant characters instead of full text
-  decoding, which can speed up recognition.
+RESTORED to the original full-strength version: the raw image goes straight to
+readtext at full resolution, no downscale / allowlist / preprocessing / multi-pass.
+Those were all speed hacks for a weaker laptop and each one could cost accuracy;
+the demo M2 is fast enough to just run it straight. The ONLY additions kept over
+the original are a thread lock and warmup() — neither changes what the model sees
+or how it reads, so neither affects accuracy.
 """
 from __future__ import annotations
 
 import re
 import threading
-from PIL import Image
 
-_READER = None
+_READER = None  # lazy-loaded once, reused across requests
 _READER_LOCK = threading.Lock()
-_MAX_W = 700    # was 1000 — testing lower value for speed; bump back up if accuracy suffers
-_ALLOWLIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 
 
 def _get_reader():
@@ -39,38 +35,31 @@ def _get_reader():
 
 
 def warmup() -> None:
-    """Load models + run one tiny inference so the first real request is fast.
-    Call this at server startup."""
-    reader = _get_reader()
-    # a tiny blank image just to force the full inference path to initialise
+    """Load the model + run one tiny inference so the first real request is fast.
+    Call this at server startup. Does not affect accuracy."""
     import numpy as np
+    reader = _get_reader()
     reader.readtext(np.zeros((32, 100, 3), dtype="uint8"))
 
 
-def _downscale(path: str) -> str:
-    """Shrink large images so OCR doesn't chew through millions of pixels."""
-    img = Image.open(path)
-    if img.width > _MAX_W:
-        h = int(img.height * _MAX_W / img.width)
-        img = img.convert("RGB").resize((_MAX_W, h))
-        out = path + ".small.jpg"
-        img.save(out, quality=85)
-        return out
-    return path
-
-
 def _clean(text: str) -> str:
+    # plates are alphanumeric; strip spaces, dashes, punctuation
     return re.sub(r"[^A-Z0-9]", "", text.upper())
 
 
 def _plausible_plate(s: str) -> bool:
+    # NZ plates are ~2-6 alphanumerics. Loose filter to drop obvious noise.
     return 2 <= len(s) <= 8 and any(c.isalpha() for c in s) and any(c.isdigit() for c in s)
 
 
 def extract_plate(image_path: str) -> dict:
+    """Read the most plate-like text from an image.
+
+    Returns the best candidate plus all candidates so the caller / UI can
+    let the user correct it if OCR picks the wrong text.
+    """
     reader = _get_reader()
-    small = _downscale(image_path)
-    results = reader.readtext(small, allowlist=_ALLOWLIST)
+    results = reader.readtext(image_path)  # [(box, text, conf), ...]
 
     candidates = []
     for _box, text, conf in results:
@@ -82,8 +71,10 @@ def extract_plate(image_path: str) -> dict:
                 "plausible": _plausible_plate(cleaned),
             })
 
+    # prefer plausible plates, then highest confidence
     candidates.sort(key=lambda c: (not c["plausible"], -c["confidence"]))
     best = candidates[0] if candidates else None
+
     return {
         "plate": best["text"] if best else None,
         "confidence": best["confidence"] if best else 0.0,
