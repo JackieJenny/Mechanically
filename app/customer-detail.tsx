@@ -23,6 +23,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useJob } from "@/context/JobContext";
 import { BACKEND } from "@/config/api"; // shared HOST/IP — edit src/config/api.ts, not here
 import { createCarFromJob } from "@/services/firestore.service";
+import StepProgress from "../components/StepProgress";
 
 export default function CustomerDetailScreen() {
   const { initializing, isLoggedIn, user } = useAuth();
@@ -32,6 +33,8 @@ export default function CustomerDetailScreen() {
   const [ocrNote, setOcrNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  // this is the "Plate Scan" step in the Upload -> Plate Scan -> Save flow
+  const currentStep = 1;
 
   useEffect(() => {
     if (!initializing && !isLoggedIn) router.replace("/login");
@@ -133,6 +136,13 @@ export default function CustomerDetailScreen() {
       extraScrollHeight={40}
       keyboardOpeningTime={0}
     >
+      <View style={styles.progressWrap}>
+        <StepProgress
+          steps={["Upload", "Plate Scan", "Save to Dashboard"]}
+          currentStep={currentStep}
+        />
+      </View>
+
       <Text style={styles.title}>Log the{"\n"}number plate</Text>
       <Text style={styles.subtitle}>
         Scan the number plate or type it in while we process the damage
@@ -238,7 +248,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: BG },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
 
-  container: { padding: 24, paddingTop: 60, paddingBottom: 48 },
+  container: { padding: 24, paddingTop: 20, paddingBottom: 48 },
+
+  progressWrap: { marginBottom: 28 },
 
   title: {
     fontSize: 34,
