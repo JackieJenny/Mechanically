@@ -10,7 +10,7 @@ export default function RootLayout() {
         {/* Home + auth/setup: no back arrow, no swipe-back (these are reached via replace) */}
         <Stack.Screen
           name="index"
-          options={{ title: "Dashboard", headerBackVisible: false, gestureEnabled: false }}
+          options={{ headerShown: false, gestureEnabled: false }}
         />
         <Stack.Screen
           name="login"
