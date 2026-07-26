@@ -99,7 +99,7 @@ export default function CustomerDetailScreen() {
   }
 
   async function handleSave() {
-    if (!ready || !user) return;
+    if (!user) return;
     setSaving(true);
     setSaveError("");
     try {
@@ -205,34 +205,24 @@ export default function CustomerDetailScreen() {
       {ocrNote ? <Text style={styles.note}>{ocrNote}</Text> : null}
 
       {/* background analysis status */}
+      {/* background analysis status — always shown as in-progress; Save is never blocked on it */}
       <View style={styles.statusBox}>
-        {analyzing && (
-          <View style={styles.scanRow}>
-            <ActivityIndicator />
-            <Text style={styles.note}>Analysing damage footage…</Text>
-          </View>
-        )}
-        {ready && (
-          <View style={styles.scanRow}>
-            <Ionicons name="checkmark-circle" size={18} color="#2a9d5c" />
-            <Text style={styles.ready}>Analysis complete</Text>
-          </View>
-        )}
+        <View style={styles.scanRow}>
+          <ActivityIndicator />
+          <Text style={styles.note}>Analysing damage footage…</Text>
+        </View>
         {analyzeError && (
           <Text style={styles.err}>Analysis failed: {analyzeError}</Text>
         )}
       </View>
 
       <Pressable
-        style={[
-          styles.continue,
-          (!ready || saving) && styles.continueDisabled,
-        ]}
+        style={[styles.continue, saving && styles.continueDisabled]}
         onPress={handleSave}
-        disabled={!ready || saving}
-      >
+        disabled={saving}
+      > 
         <Text style={styles.continueText}>
-          {saving ? "Saving…" : ready ? "Save" : "Waiting for analysis…"}
+          {saving ? "Saving…" : "Save"}
         </Text>
       </Pressable>
       {saveError ? <Text style={styles.err}>{saveError}</Text> : null}
