@@ -1,6 +1,7 @@
 import { type FC } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export interface DashboardHeaderProps {
   userName: string;
@@ -8,8 +9,10 @@ export interface DashboardHeaderProps {
 }
 
 const DashboardHeader: FC<DashboardHeaderProps> = ({ userName, onLogout }) => {
+  const insets = useSafeAreaInsets();
+
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: insets.top + 12 }]}>
       <Text style={styles.greeting}>Hello, {userName}</Text>
 
       <Pressable
