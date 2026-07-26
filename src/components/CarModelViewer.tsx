@@ -32,7 +32,6 @@ const DIGIT_ASSETS: Record<number, number> = {
 };
 
 type CarModelViewerProps = {
-  // Pass the result of a glb import, e.g. `import CarModelAsset from "@/assets/models/car.glb"`
   source: number;
   style?: ViewStyle;
   wireframe?: boolean;
@@ -120,15 +119,12 @@ function LoadedModel({
     });
   }, [gltf, wireframe]);
 
-  // Model itself now stays stationary — the camera orbits around it instead
-  // (see OrbitCamera below). This keeps PartMarker positions correctly
-  // attached to the car regardless of view angle.
   return <primitive ref={ref} object={gltf.scene} />;
 }
 
 // Orbits the camera around a fixed target point using spherical
-// coordinates, driven by azimuth (horizontal) and polar (vertical) angle
-// refs that the PanResponder below updates on drag.
+// coordinates. azimuth/polar/radius are refs updated by the
+// PanResponder below (radius now driven by two-finger pinch).
 function OrbitCamera({
   azimuth,
   polar,
@@ -137,17 +133,16 @@ function OrbitCamera({
 }: {
   azimuth: React.MutableRefObject<number>;
   polar: React.MutableRefObject<number>;
-  radius: number;
+  radius: React.MutableRefObject<number>;
   target?: [number, number, number];
 }) {
   const { camera } = useThree();
 
   useFrame(() => {
-    const x =
-      target[0] - radius * Math.sin(polar.current) * Math.sin(azimuth.current);
-    const y = target[1] - radius * Math.cos(polar.current);
-    const z =
-      target[2] + radius * Math.sin(polar.current) * Math.cos(azimuth.current);
+    const r = radius.current;
+    const x = target[0] - r * Math.sin(polar.current) * Math.sin(azimuth.current);
+    const y = target[1] - r * Math.cos(polar.current);
+    const z = target[2] + r * Math.sin(polar.current) * Math.cos(azimuth.current);
     camera.position.set(x, y, z);
     camera.lookAt(target[0], target[1], target[2]);
   });
@@ -182,53 +177,100 @@ class ModelErrorBoundary extends Component<
   }
 }
 
-// Derived from the original camera={{ position: [0, 10, 20] }} so the
-// starting view looks the same as before.
 const INITIAL_RADIUS = Math.sqrt(0 ** 2 + 10 ** 2 + 20 ** 2); // ≈ 22.36
 const INITIAL_AZIMUTH = Math.atan2(0, 20); // 0
 const INITIAL_POLAR = Math.acos(10 / INITIAL_RADIUS); // ≈ 1.107 rad
 
-const MIN_POLAR = 0.1; // prevents flipping over the top
-const MAX_POLAR = Math.PI - 0.1; // prevents flipping under the bottom
+const MIN_POLAR = 0.1;
+const MAX_POLAR = Math.PI - 0.1;
 const DRAG_SENSITIVITY = 0.005;
 
-export function CarModelViewer({ 
+// How far in/out the camera is allowed to zoom. Tune these to your
+// model's scale — too tight and pinch feels dead, too loose and you
+// can zoom inside/way outside the mesh.
+const MIN_RADIUS = 6;
+const MAX_RADIUS = 45;
+
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+
+type TouchSnapshot =
+  | { count: 1; x: number; y: number }
+  | { count: 2; dist: number }
+  | null;
+
+export function CarModelViewer({
   source,
   style,
   wireframe,
   onInteractionStart,
-  onInteractionEnd
+  onInteractionEnd,
 }: CarModelViewerProps) {
   const [uri, setUri] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
   const azimuth = useRef(INITIAL_AZIMUTH);
   const polar = useRef(INITIAL_POLAR);
-  const dragStart = useRef({ azimuth: INITIAL_AZIMUTH, polar: INITIAL_POLAR });
+  const radius = useRef(INITIAL_RADIUS);
+
+  // Snapshot of the previous frame's touch state, used to compute
+  // frame-to-frame deltas instead of relying on PanResponder's
+  // gestureState.dx/dy (which breaks when finger count changes
+  // mid-gesture, e.g. 1-finger orbit -> add a 2nd finger to pinch).
+  const lastTouch = useRef<TouchSnapshot>(null);
 
   const panResponder = useRef(
     PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: (_, gesture) =>
-        Math.abs(gesture.dx) > 2 || Math.abs(gesture.dy) > 2,
+      onMoveShouldSetPanResponder: (evt, gesture) =>
+        evt.nativeEvent.touches.length >= 2 ||
+        Math.abs(gesture.dx) > 2 ||
+        Math.abs(gesture.dy) > 2,
+
       onPanResponderGrant: () => {
         onInteractionStart?.();
+        lastTouch.current = null; // force a fresh baseline on next move
+      },
 
-        dragStart.current = {
-          azimuth: azimuth.current,
-          polar: polar.current,
-        };
+      onPanResponderMove: (evt) => {
+        const touches = evt.nativeEvent.touches;
+
+        if (touches.length >= 2) {
+          const [t0, t1] = touches;
+          const dx = t0.pageX - t1.pageX;
+          const dy = t0.pageY - t1.pageY;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+
+          if (lastTouch.current?.count === 2) {
+            // fingers moving apart (dist growing) => zoom in => smaller radius
+            const scale = lastTouch.current.dist / dist;
+            radius.current = clamp(radius.current * scale, MIN_RADIUS, MAX_RADIUS);
+          }
+          lastTouch.current = { count: 2, dist };
+        } else if (touches.length === 1) {
+          const t0 = touches[0];
+
+          if (lastTouch.current?.count === 1) {
+            const dx = t0.pageX - lastTouch.current.x;
+            const dy = t0.pageY - lastTouch.current.y;
+            azimuth.current += dx * DRAG_SENSITIVITY;
+            polar.current = clamp(
+              polar.current + dy * DRAG_SENSITIVITY,
+              MIN_POLAR,
+              MAX_POLAR
+            );
+          }
+          lastTouch.current = { count: 1, x: t0.pageX, y: t0.pageY };
+        } else {
+          lastTouch.current = null;
+        }
       },
-      onPanResponderMove: (_, gesture) => {
-        azimuth.current = dragStart.current.azimuth + gesture.dx * DRAG_SENSITIVITY;
-        const newPolar = dragStart.current.polar + gesture.dy * DRAG_SENSITIVITY;
-        polar.current = Math.min(MAX_POLAR, Math.max(MIN_POLAR, newPolar));
-      },
+
       onPanResponderRelease: () => {
+        lastTouch.current = null;
         onInteractionEnd?.();
       },
-
       onPanResponderTerminate: () => {
+        lastTouch.current = null;
         onInteractionEnd?.();
       },
     })
@@ -265,10 +307,9 @@ export function CarModelViewer({
           <hemisphereLight args={["#ffffff", "#444444", 0.8]} />
           <directionalLight position={[5, 8, 5]} intensity={1.5} />
           <directionalLight position={[-5, 3, -5]} intensity={0.6} />
-          <OrbitCamera azimuth={azimuth} polar={polar} radius={INITIAL_RADIUS} />
+          <OrbitCamera azimuth={azimuth} polar={polar} radius={radius} />
           <Suspense fallback={null}>
             {uri && <LoadedModel uri={uri} wireframe={wireframe} />}
-
             <PartMarker position={[2, 7, -8.5]} count={3} />
           </Suspense>
         </Canvas>
