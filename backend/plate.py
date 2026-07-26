@@ -2,30 +2,51 @@
 Number plate photo -> plate text. Backend OCR, mirrors audio.py's pattern:
 heavy model loaded once and reused. EasyOCR (torch-based) — no system binaries.
 
-    pip install easyocr pillow --break-system-packages
+    pip install easyocr pillow "numpy<2" --break-system-packages
 
 extract_plate(image_path) -> {"plate": str | None, "confidence": float, "candidates": [...]}
 warmup() -> load the models once at startup so the first real request is fast.
 
-SPEED TEST CHANGES (vs previous version):
-- _MAX_W dropped from 1000 -> 700. Plate text is large/high-contrast, so this
-  should have minimal accuracy impact while cutting detection cost (detection
-  scales with pixel count). If plates stop reading reliably, bump this back up
-  a bit (try 800) rather than reverting all the way to 1000.
-- readtext() now passes allowlist=<alphanumerics>, which constrains the
-  recognition stage to plate-relevant characters instead of full text
-  decoding, which can speed up recognition.
+ROBUST version (demo machine: Apple Silicon Mac, accuracy-first). Changes vs the
+laptop "speed" build:
+- _MAX_W back up to 1600. Plate text benefits from resolution; an M2 handles the
+  extra detection cost fine. Small images are UPSCALED to a floor so tiny plates
+  still have enough pixels to recognise.
+- Light, non-geometric preprocessing (grayscale, autocontrast, mild sharpen).
+  We deliberately DON'T crop/rotate/deskew — the handover notes those made reads
+  worse, and the frontend already crops to the framed square.
+- Multi-pass: we run detection over a couple of image variants and with relaxed
+  detection thresholds, then merge candidates. More chances for a faint/edge
+  plate to register; slower but the demo PC can afford it.
+- Opportunistic MPS (Apple GPU). We TRY gpu=True and fall back to CPU cleanly if
+  EasyOCR's MPS path errors, so this can never break the demo.
 """
 from __future__ import annotations
 
 import re
 import threading
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageOps, ImageFilter
 
 _READER = None
 _READER_LOCK = threading.Lock()
-_MAX_W = 700    # was 1000 — testing lower value for speed; bump back up if accuracy suffers
+
+_MAX_W = 1600          # upper bound on width fed to OCR (was 700 on the laptop)
+_MIN_W = 640           # upscale floor: small crops get enlarged to at least this
 _ALLOWLIST = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+# relaxed detection thresholds — let fainter/lower-contrast text register.
+# EasyOCR defaults: text_threshold=0.7, low_text=0.4, link_threshold=0.4
+_DETECT_KW = dict(text_threshold=0.5, low_text=0.3, link_threshold=0.3, mag_ratio=1.5)
+
+
+def _build_reader():
+    import easyocr
+    # Try Apple GPU (MPS) first; fall back to CPU if the backend isn't usable.
+    try:
+        return easyocr.Reader(["en"], gpu=True, verbose=False)
+    except Exception:
+        return easyocr.Reader(["en"], gpu=False, verbose=False)
 
 
 def _get_reader():
@@ -33,8 +54,7 @@ def _get_reader():
     if _READER is None:
         with _READER_LOCK:
             if _READER is None:      # double-checked locking
-                import easyocr
-                _READER = easyocr.Reader(["en"], gpu=False, verbose=False)
+                _READER = _build_reader()
     return _READER
 
 
@@ -42,21 +62,35 @@ def warmup() -> None:
     """Load models + run one tiny inference so the first real request is fast.
     Call this at server startup."""
     reader = _get_reader()
-    # a tiny blank image just to force the full inference path to initialise
-    import numpy as np
     reader.readtext(np.zeros((32, 100, 3), dtype="uint8"))
 
 
-def _downscale(path: str) -> str:
-    """Shrink large images so OCR doesn't chew through millions of pixels."""
+def _load_scaled(path: str) -> Image.Image:
+    """Open, fix EXIF orientation, and scale into the [_MIN_W, _MAX_W] band."""
     img = Image.open(path)
-    if img.width > _MAX_W:
-        h = int(img.height * _MAX_W / img.width)
-        img = img.convert("RGB").resize((_MAX_W, h))
-        out = path + ".small.jpg"
-        img.save(out, quality=85)
-        return out
-    return path
+    img = ImageOps.exif_transpose(img)      # respect phone rotation metadata
+    img = img.convert("RGB")
+    w = img.width
+    if w > _MAX_W:
+        h = int(img.height * _MAX_W / w)
+        img = img.resize((_MAX_W, h), Image.LANCZOS)
+    elif w < _MIN_W:
+        h = int(img.height * _MIN_W / w)
+        img = img.resize((_MIN_W, h), Image.LANCZOS)
+    return img
+
+
+def _variants(img: Image.Image):
+    """A few gentle, non-geometric renderings to give the recogniser more shots.
+    No cropping/rotation/deskew — those regressed reads per the handover."""
+    yield np.array(img)                                    # 1) plain RGB
+
+    gray = ImageOps.grayscale(img)
+    contrast = ImageOps.autocontrast(gray, cutoff=2)       # 2) contrast-normalised
+    yield np.array(contrast.convert("RGB"))
+
+    sharp = contrast.filter(ImageFilter.UnsharpMask(radius=2, percent=150))
+    yield np.array(sharp.convert("RGB"))                   # 3) sharpened
 
 
 def _clean(text: str) -> str:
@@ -64,25 +98,41 @@ def _clean(text: str) -> str:
 
 
 def _plausible_plate(s: str) -> bool:
+    # general: 2–8 chars with at least one letter and one digit.
     return 2 <= len(s) <= 8 and any(c.isalpha() for c in s) and any(c.isdigit() for c in s)
+
+
+def _score(cand: dict) -> tuple:
+    """Sort key: plausible first, then confidence, then closeness to typical
+    plate length (5–6 chars) as a mild tiebreak."""
+    ln = len(cand["text"])
+    len_bonus = 0 if 5 <= ln <= 6 else (1 if 4 <= ln <= 7 else 2)
+    return (not cand["plausible"], -cand["confidence"], len_bonus)
 
 
 def extract_plate(image_path: str) -> dict:
     reader = _get_reader()
-    small = _downscale(image_path)
-    results = reader.readtext(small, allowlist=_ALLOWLIST)
+    img = _load_scaled(image_path)
 
-    candidates = []
-    for _box, text, conf in results:
-        cleaned = _clean(text)
-        if cleaned:
-            candidates.append({
-                "text": cleaned,
-                "confidence": float(conf),
-                "plausible": _plausible_plate(cleaned),
-            })
+    # Collect detections across all variants, keeping the best confidence per text.
+    by_text: dict[str, dict] = {}
+    for arr in _variants(img):
+        results = reader.readtext(arr, allowlist=_ALLOWLIST, **_DETECT_KW)
+        for _box, text, conf in results:
+            cleaned = _clean(text)
+            if not cleaned:
+                continue
+            conf = float(conf)
+            prev = by_text.get(cleaned)
+            if prev is None or conf > prev["confidence"]:
+                by_text[cleaned] = {
+                    "text": cleaned,
+                    "confidence": conf,
+                    "plausible": _plausible_plate(cleaned),
+                }
 
-    candidates.sort(key=lambda c: (not c["plausible"], -c["confidence"]))
+    candidates = list(by_text.values())
+    candidates.sort(key=_score)
     best = candidates[0] if candidates else None
     return {
         "plate": best["text"] if best else None,
