@@ -96,7 +96,6 @@ export default function FileUploadScreen() {
       </View>
 
       <View style={styles.content}>
-        <Text style={styles.eyebrow}>STEP 1 · WALKAROUND</Text>
         <Text style={styles.title}>Capture the{"\n"}damage</Text>
         <Text style={styles.subtitle}>
           Record a walk around and describe the damage out loud, or choose a

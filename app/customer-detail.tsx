@@ -14,8 +14,8 @@ import {
   Pressable,
   ActivityIndicator,
   TextInput,
-  ScrollView,
 } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
@@ -122,106 +122,108 @@ export default function CustomerDetailScreen() {
   const ready = !analyzing && !!contract;
 
   return (
-    <View style={styles.screen}>
-      <ScrollView
-        contentContainerStyle={styles.container}
-        keyboardShouldPersistTaps="handled"
+    <KeyboardAwareScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.container}
+      keyboardShouldPersistTaps="handled"
+      enableOnAndroid
+      extraScrollHeight={40}
+      keyboardOpeningTime={0}
+    >
+      <Text style={styles.title}>Log the{"\n"}number plate</Text>
+      <Text style={styles.subtitle}>
+        Scan the number plate or type it in while we process the damage
+        footage.
+      </Text>
+
+      <Pressable
+        style={({ pressed }) => [
+          styles.primaryCard,
+          pressed && styles.primaryCardPressed,
+        ]}
+        onPress={takePhoto}
       >
-        <Text style={styles.title}>Log the{"\n"}number plate</Text>
-        <Text style={styles.subtitle}>
-          Scan the number plate or type it in while we process the damage
-          footage.
-        </Text>
+        <View style={styles.iconBadgeDark}>
+          <Ionicons name="camera-outline" size={22} color="#fff" />
+        </View>
+        <View style={styles.cardTextWrap}>
+          <Text style={styles.primaryCardTitle}>Take Photo</Text>
+          <Text style={styles.primaryCardSubtitle}>
+            Snap the plate to auto-fill it below
+          </Text>
+        </View>
+      </Pressable>
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.primaryCard,
-            pressed && styles.primaryCardPressed,
-          ]}
-          onPress={takePhoto}
-        >
-          <View style={styles.iconBadgeDark}>
-            <Ionicons name="camera-outline" size={22} color="#fff" />
-          </View>
-          <View style={styles.cardTextWrap}>
-            <Text style={styles.primaryCardTitle}>Take Photo</Text>
-            <Text style={styles.primaryCardSubtitle}>
-              Snap the plate to auto-fill it below
-            </Text>
-          </View>
-        </Pressable>
+      <Pressable
+        style={({ pressed }) => [
+          styles.secondaryCard,
+          pressed && styles.secondaryCardPressed,
+        ]}
+        onPress={pickPhoto}
+      >
+        <View style={styles.iconBadgeLight}>
+          <Ionicons name="image-outline" size={22} color="#111" />
+        </View>
+        <View style={styles.cardTextWrap}>
+          <Text style={styles.secondaryCardTitle}>Camera Roll</Text>
+          <Text style={styles.secondaryCardSubtitle}>
+            Choose an existing photo of the plate
+          </Text>
+        </View>
+      </Pressable>
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.secondaryCard,
-            pressed && styles.secondaryCardPressed,
-          ]}
-          onPress={pickPhoto}
-        >
-          <View style={styles.iconBadgeLight}>
-            <Ionicons name="image-outline" size={22} color="#111" />
-          </View>
-          <View style={styles.cardTextWrap}>
-            <Text style={styles.secondaryCardTitle}>Camera Roll</Text>
-            <Text style={styles.secondaryCardSubtitle}>
-              Choose an existing photo of the plate
-            </Text>
-          </View>
-        </Pressable>
+      {scanning && (
+        <View style={styles.scanRow}>
+          <ActivityIndicator />
+          <Text style={styles.note}>reading plate…</Text>
+        </View>
+      )}
 
-        {scanning && (
+      <Text style={styles.label}>NUMBER PLATE</Text>
+      <TextInput
+        style={styles.input}
+        value={plate}
+        onChangeText={setPlate}
+        placeholder="e.g. EZU765"
+        placeholderTextColor="#b7b7b7"
+        autoCapitalize="characters"
+        autoCorrect={false}
+      />
+      {ocrNote ? <Text style={styles.note}>{ocrNote}</Text> : null}
+
+      {/* background analysis status */}
+      <View style={styles.statusBox}>
+        {analyzing && (
           <View style={styles.scanRow}>
             <ActivityIndicator />
-            <Text style={styles.note}>reading plate…</Text>
+            <Text style={styles.note}>Analysing damage footage…</Text>
           </View>
         )}
+        {ready && (
+          <View style={styles.scanRow}>
+            <Ionicons name="checkmark-circle" size={18} color="#2a9d5c" />
+            <Text style={styles.ready}>Analysis complete</Text>
+          </View>
+        )}
+        {analyzeError && (
+          <Text style={styles.err}>Analysis failed: {analyzeError}</Text>
+        )}
+      </View>
 
-        <Text style={styles.label}>NUMBER PLATE</Text>
-        <TextInput
-          style={styles.input}
-          value={plate}
-          onChangeText={setPlate}
-          placeholder="e.g. EZU765"
-          placeholderTextColor="#b7b7b7"
-          autoCapitalize="characters"
-          autoCorrect={false}
-        />
-        {ocrNote ? <Text style={styles.note}>{ocrNote}</Text> : null}
-
-        {/* background analysis status */}
-        <View style={styles.statusBox}>
-          {analyzing && (
-            <View style={styles.scanRow}>
-              <ActivityIndicator />
-              <Text style={styles.note}>Analysing damage footage…</Text>
-            </View>
-          )}
-          {ready && (
-            <View style={styles.scanRow}>
-              <Ionicons name="checkmark-circle" size={18} color="#2a9d5c" />
-              <Text style={styles.ready}>Analysis complete</Text>
-            </View>
-          )}
-          {analyzeError && (
-            <Text style={styles.err}>Analysis failed: {analyzeError}</Text>
-          )}
-        </View>
-
-        <Pressable
-          style={[
-            styles.continue,
-            (!ready || saving) && styles.continueDisabled,
-          ]}
-          onPress={handleSave}
-          disabled={!ready || saving}
-        >
-          <Text style={styles.continueText}>
-            {saving ? "Saving…" : ready ? "Save" : "Waiting for analysis…"}
-          </Text>
-        </Pressable>
-        {saveError ? <Text style={styles.err}>{saveError}</Text> : null}
-      </ScrollView>
-    </View>
+      <Pressable
+        style={[
+          styles.continue,
+          (!ready || saving) && styles.continueDisabled,
+        ]}
+        onPress={handleSave}
+        disabled={!ready || saving}
+      >
+        <Text style={styles.continueText}>
+          {saving ? "Saving…" : ready ? "Save" : "Waiting for analysis…"}
+        </Text>
+      </Pressable>
+      {saveError ? <Text style={styles.err}>{saveError}</Text> : null}
+    </KeyboardAwareScrollView>
   );
 }
 
